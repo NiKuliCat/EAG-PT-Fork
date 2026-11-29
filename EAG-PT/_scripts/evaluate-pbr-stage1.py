@@ -115,7 +115,7 @@ def compare_training(args):
     return summaries
 
 
-def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None):
+def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None, *, visible_audit=False):
     import torch
     import eag_pt_tracer_optix as optix
     from libraries.classes import (
@@ -125,6 +125,8 @@ def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None):
         singlebounce_rgb_errors,
     )
     from libraries.utilities import setup_torch_and_random
+    if visible_audit:
+        from _scripts.audit_stage1_materials import MaterialAudit, visible_material_mask
 
     setup_torch_and_random()
     config = SimpleNamespace(
@@ -153,6 +155,8 @@ def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None):
         depth = camera.gt_image_depth[0].numpy()
         valid = (depth > 0) & np.isfinite(depth)
         valid &= np.isfinite(target_roughness) & np.isfinite(target_base).all(axis=0)
+        if visible_audit:
+            valid &= visible_material_mask(depth, camera.gt_image_emission_rgb[:3].numpy())
         if not valid.any():
             raise ValueError(f"No valid material AOV pixels in {camera.name}.")
         masks = roughness_masks(target_roughness, valid)
@@ -174,12 +178,16 @@ def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None):
             renderer.buildAccel(vertices.shape[0], vertices.data_ptr(), indices.shape[0], indices.data_ptr())
             aggregate = {}
             views = {}
+            audit = MaterialAudit() if visible_audit else None
             for camera, target_base, target_roughness, valid, masks in targets:
                 base, roughness, _ = Differentiable_EAG_OptiX_materialpass(camera, renderer, gaussians)
+                base = base.cpu().numpy()
+                roughness = roughness[0].cpu().numpy()
                 totals = measure_materials(
-                    base.cpu().numpy(), roughness[0].cpu().numpy(),
-                    target_base, target_roughness, valid, masks,
+                    base, roughness, target_base, target_roughness, valid, masks,
                 )
+                if audit is not None:
+                    audit.observe(camera.name, base, roughness, target_base, target_roughness, valid, masks[0])
                 if render_spp:
                     gain = (cache_gains or {}).get(label)
                     pq, linear = singlebounce_rgb_errors(camera, renderer, gaussians, render_spp, gain)
@@ -195,6 +203,8 @@ def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None):
             "aggregate": summarize(aggregate),
             "per_view": views,
         }
+        if audit is not None:
+            results[label]["visible_audit"] = audit.finish()
 
     return {
         "dataset": str(args.dataset),

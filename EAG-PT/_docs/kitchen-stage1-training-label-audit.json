@@ -1,0 +1,48 @@
+{
+  "source_blend_sha256": "606042b84eac6e6a7157c8ab912abecf7c5b0b2263ded4d73ea95084498a06c0",
+  "dataset_release_sha256": "e1209fb213884e190e212e1cc1b8f13191a7977114fa6e9263243aadb288620a",
+  "material_manifest_sha256": "c6325d6f1b5130b614604293f1d8057817cd508ab67d1d8a88f8767a7438b435",
+  "blender_version": "4.2.14 LTS",
+  "source_split": "training cameras at manifest indices not divisible by eight",
+  "joint_zero_definition": "Valid non-emissive hit with abs(BaseColor RGB) and abs(Roughness) all < 1e-6",
+  "ray_check": {
+    "seed": 21,
+    "sample_probability": 0.04,
+    "depth_tolerance": 0.02
+  },
+  "counts": {
+    "frames": 350,
+    "all_pixels": 68040000,
+    "emissive_hits": 1290082,
+    "positive_background_depth": 218,
+    "nonemissive_hits": 66749700,
+    "joint_zero": 145688,
+    "sampled": 5857,
+    "depth_matched": 5857
+  },
+  "registered_materials": 56,
+  "registered_surface_hits_in_sample": 0,
+  "sampled_depth_matched_materials": {
+    "LampInsideBSDF": 3875,
+    "BreadBinSidesBSDF": 774,
+    "BlindWoodStripBSDF": 414,
+    "ChoppingKnifeBladeBSDF": 174,
+    "RadioSurroundBSDF": 171,
+    "BreadBinTopBSDF": 135,
+    "WindowBSDF": 81,
+    "RadioHandleBSDF": 62,
+    "MicrowaveDigitalBSDF": 51,
+    "PepperStemsBSDF": 37,
+    "WindowLockBSDF": 15,
+    "BulbBSDF": 15,
+    "BlindEndsBSDF": 13,
+    "GroutBSDF": 12,
+    "MushroomEndsBSDF": 9,
+    "BreadBinHandleBSDF": 6,
+    "RadioKnobBSDF": 5,
+    "ChromeHandleBSDF": 4,
+    "BlindStringKnobBSDF": 2,
+    "LampCableBSDF": 1,
+    "CushionTiesBSDF": 1
+  }
+}
