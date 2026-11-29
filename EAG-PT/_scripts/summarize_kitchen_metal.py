@@ -66,10 +66,60 @@ def plot(runs, traces, destination):
     plt.close(fig)
 
 
+def gaussian_materials(ply, digest):
+    from plyfile import PlyData
+    if sha256(ply) != digest:
+        raise ValueError("Local PLY differs from the fitted checkpoint")
+    data = PlyData.read(ply)["vertex"].data
+    result = {"gaussians": len(data)}
+    for key in ("albedos_0", "albedos_1", "albedos_2", "roughnesses", "metallics"):
+        values = data[key]
+        if not np.isfinite(values).all() or not np.all((values >= 0.) & (values <= 1.)):
+            raise ValueError(f"Invalid checkpoint field {key}")
+        result[key] = dict(zip(("min","p10","p50","p90","p99","max"),
+                               np.quantile(values,[0,.1,.5,.9,.99,1]).tolist()))
+    metal = data["metallics"]
+    result["metallic_gaussians_above_half"] = int((metal > .5).sum())
+    result["metallic_gaussians_equal_initial_005"] = int((metal == np.float32(.05)).sum())
+    return result
+
+
+def region_diagnostics(folder, scenes):
+    out = {}
+    for scenario, lighting in (("0","original emitter"), ("100","relit emitter")):
+        path = folder / f"s{scenario}-material-diagnostic.json"
+        source = read(path)["groups"]["all"]
+        old, new = (source[k]["denoised"]["region"] for k in ("baseline", "candidate"))
+        total = old["full"]["pixels"]
+        rows = {}
+        for name in ("full","relit_emitter","metal","bright_glossy_proxy","rough_diffuse","removed_emitter"):
+            count, a, b = old[name]["pixels"], old[name]["mae"], new[name]["mae"]
+            if count:
+                rows[name] = {"pixels": count, "stage1_mae": a, "stage2_mae": b,
+                              "contribution_to_full_mae_delta": (b-a)*count/total}
+        for label, metric in (("stage1_mae","stage1"),("stage2_mae","fitted")):
+            if abs(rows["full"][label] - scenes[scenario][metric]["denoised_linear_mae"]) > 1e-7:
+                raise ValueError(f"S{scenario} diagnostics disagree with the formal full-frame score")
+        exclusive = ("relit_emitter", "metal")
+        n = total - sum(rows[k]["pixels"] for k in exclusive)
+        a, b = [(rows["full"][arm]*total-sum(rows[k][arm]*rows[k]["pixels"] for k in exclusive))/n
+                for arm in ("stage1_mae","stage2_mae")]
+        rows["remainder"] = {"pixels": n, "stage1_mae": a, "stage2_mae": b,
+                             "contribution_to_full_mae_delta": (b-a)*n/total}
+        out[scenario] = {
+            "raw_receipt_sha256": sha256(path), "emitter_label": lighting,
+            "exclusive_partition": ["relit_emitter","metal","remainder"],
+            "overlapping_proxies": ["bright_glossy_proxy","rough_diffuse"], "rows": rows,
+        }
+    return out
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for opt in ("short", "long", "a8", "out", "plot"):
         p.add_argument("--"+opt, type=Path, required=True)
+    p.add_argument("--ply", type=Path, help="Optionally verify and describe the delivered activated Gaussian materials")
+    p.add_argument("--regions", type=Path, help="Directory with S0 and S100 score_window_edit diagnostic receipts")
     args=p.parse_args()
     if args.out.exists() or args.plot.exists():
         p.error("Choose new output paths for both artifacts")
@@ -85,6 +135,8 @@ def main():
         raise ValueError("A8 scores were not produced for the final verified checkpoint")
     plot(runs,traces,args.plot)
     save(args.out, {"budgets": runs, "adopt": a8["adopt"], "render_scenes": a8["scenes"],
+                    "gaussian_materials": gaussian_materials(args.ply, b["output_sha256"]) if args.ply else None,
+                    "render_region_diagnostics": region_diagnostics(args.regions,a8["scenes"]) if args.regions else None,
                     "render_per_view": a8["per_view"], "render_receipt_sha256": sha256(args.a8),
                     "figure_sha256": sha256(args.plot), "linux_output_root": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output",
                     "linux_budget_directories": ["kitchen-metallic-v1-30","kitchen-metallic-v1-400"]})

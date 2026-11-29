@@ -1,0 +1,835 @@
+{
+  "experiment": "Livingroom independent Stage 1 material fitting and physical A8 light edit",
+  "stage0_code_commit": "9c69e3ce439ba08e17031f8eab5a3f2f1e9bf5a0",
+  "fit_driver_start_commit": "ba4406107901e2cdf52a8a88bbab08dc9de52e67",
+  "material_fit_code_commit": "c2734dc910ba8968c723792ca508a511171df07b",
+  "fit_code_version_evidence": "Linux HEAD moved to c2734dc at 01:47:28 Asia/Shanghai, before both fit processes at 02:39 and 02:40. The fit script, configs, classes and A8 wrapper have identical content to ba44061.",
+  "inputs_sha256": {
+    "_output/fourphase-livingroom-stage0/iter30000-plys/optimized-2d-gaussians.ply": "2e04376e4d52eed73032e29f8fc60c49d462e00c4ee2e8ae73ceafca73f08098",
+    "_data/Blender/livingroom/points3d.ply": "57913e6de081c6633880f5d95d001d1bdb89e39439f56b17960ee22ffb3954e2",
+    "_data/Blender/livingroom/transforms.json": "60429e2be8cf325f40db0ed0fce4385d7443c1a809659bd4aef7696a9451a527",
+    "_output/fourphase-livingroom-v1/principled-358/manifest.json": "3e742da308069928c638065845c6d6c901965c3bb3b62ae5a386e9b46f460ba4",
+    "_data/Blender/livingroom-relighted/transforms.json": "60429e2be8cf325f40db0ed0fce4385d7443c1a809659bd4aef7696a9451a527",
+    "_output/Blender-assets-lightball_0-radiant/iter30000-plys/optimized-2d-gaussians.ply": "b2314594111e4a83652515b3c86a5532b9df1a6b338c3fcae67591d9781bfcbf"
+  },
+  "stage0_iterations": 30000,
+  "stage0_num_gaussians": 200000,
+  "stage0_original_train_views": 350,
+  "stage0_heldout_views": 50,
+  "stage0_nobounce_means": {
+    "0": {
+      "avg_duration": 0.004346249500376871,
+      "avg_psnr_radiance_linear": 4.329621534347535,
+      "avg_psnr_radiance_pq": 11.443469343185425,
+      "avg_psnr_radiance_srgbclip": 6.695538666248321,
+      "avg_lpips_radiance_srgbclip": 0.6828480172157287,
+      "avg_flip_radiance_linear": 0.9411005413532257,
+      "avg_psnr_emissive_linear": 31.440975799560547,
+      "avg_psnr_albedo_linear": 4.176420686244964,
+      "avg_psnr_albedo_srgbclip": 3.1314079189300537,
+      "avg_psnr_alpha_linear": 0.5457787078619003
+    },
+    "30000": {
+      "avg_duration": 0.03135674515971914,
+      "avg_psnr_radiance_linear": 31.390578155517577,
+      "avg_psnr_radiance_pq": 45.000906982421874,
+      "avg_psnr_radiance_srgbclip": 37.62511035919189,
+      "avg_lpips_radiance_srgbclip": 0.06244172902777791,
+      "avg_flip_radiance_linear": 0.06584575697779656,
+      "avg_psnr_emissive_linear": 71.9653242111206,
+      "avg_psnr_albedo_linear": 6.938667421340942,
+      "avg_psnr_albedo_srgbclip": 9.515615606307984,
+      "avg_psnr_alpha_linear": 48.00279457092285
+    }
+  },
+  "materials": {
+    "archive_diffuse": {
+      "iterations": 700,
+      "learning_rate": 0.02,
+      "seed": 0,
+      "input_field_ranges": {
+        "diffcol": [
+          0.20000000298023224,
+          0.20000000298023224
+        ],
+        "roughness": [
+          0.5,
+          0.5
+        ],
+        "metallic": [
+          9.999997701015673e-07,
+          9.999997701015673e-07
+        ]
+      },
+      "input_sha256": "2e04376e4d52eed73032e29f8fc60c49d462e00c4ee2e8ae73ceafca73f08098",
+      "output_sha256": "755254d26400fffd0d1889960ce250241ba33bdbc8481662593ac6b67a4037ea",
+      "frozen_ply_fields_checked": [
+        "emissives",
+        "metallics",
+        "opacities",
+        "quaternions_0",
+        "quaternions_1",
+        "quaternions_2",
+        "quaternions_3",
+        "radiances_0",
+        "radiances_1",
+        "radiances_2",
+        "roughnesses",
+        "scales_0",
+        "scales_1",
+        "x",
+        "y",
+        "z"
+      ],
+      "seconds_including_load_eval": 71.27057990799949,
+      "peak_torch_allocated_bytes": 172798464,
+      "train_views": 350,
+      "schedule_sha256_newline_joined_utf8": "c826d7462e46078e3a9df18feb044a87234b948ed6e62ac168d77f6f17c61113",
+      "curve_means_per_100_steps": [
+        {
+          "base": 0.16821961222216486
+        },
+        {
+          "base": 0.027083755983039737
+        },
+        {
+          "base": 0.023297877442091705
+        },
+        {
+          "base": 0.02315477483905852
+        },
+        {
+          "base": 0.02161501780152321
+        },
+        {
+          "base": 0.02467665458098054
+        },
+        {
+          "base": 0.02348009720444679
+        }
+      ],
+      "aggregate_before": {
+        "diffcol": {
+          "mae": 0.4966964091688556,
+          "samples": 4399380
+        }
+      },
+      "aggregate_after": {
+        "diffcol": {
+          "mae": 0.02633084556888027,
+          "samples": 4399380
+        }
+      }
+    },
+    "principled": {
+      "iterations": 700,
+      "learning_rate": 0.012,
+      "seed": 0,
+      "input_field_ranges": {
+        "diffcol": [
+          0.0,
+          1.0
+        ],
+        "roughness": [
+          0.5,
+          0.5
+        ],
+        "metallic": [
+          9.999997701015673e-07,
+          9.999997701015673e-07
+        ]
+      },
+      "input_sha256": "755254d26400fffd0d1889960ce250241ba33bdbc8481662593ac6b67a4037ea",
+      "output_sha256": "a7f390fd02a045a982cba4e087bc53c840052416325b4965243af71244921981",
+      "frozen_ply_fields_checked": [
+        "emissives",
+        "metallics",
+        "opacities",
+        "quaternions_0",
+        "quaternions_1",
+        "quaternions_2",
+        "quaternions_3",
+        "radiances_0",
+        "radiances_1",
+        "radiances_2",
+        "scales_0",
+        "scales_1",
+        "x",
+        "y",
+        "z"
+      ],
+      "seconds_including_load_eval": 77.41270225199696,
+      "peak_torch_allocated_bytes": 172798464,
+      "train_views": 350,
+      "schedule_sha256_newline_joined_utf8": "c826d7462e46078e3a9df18feb044a87234b948ed6e62ac168d77f6f17c61113",
+      "curve_means_per_100_steps": [
+        {
+          "base": 0.01753542909398675,
+          "rough": 0.037332254564389586
+        },
+        {
+          "base": 0.015135501781478523,
+          "rough": 0.014135233550332487
+        },
+        {
+          "base": 0.015620330041274428,
+          "rough": 0.013484252272173763
+        },
+        {
+          "base": 0.015342868845909834,
+          "rough": 0.01387373729608953
+        },
+        {
+          "base": 0.014379062047228218,
+          "rough": 0.012929930463433265
+        },
+        {
+          "base": 0.015983715229667725,
+          "rough": 0.01439761555287987
+        },
+        {
+          "base": 0.015516066164709628,
+          "rough": 0.013485413808375597
+        }
+      ],
+      "aggregate_before": {
+        "diffcol": {
+          "mae": 0.02633084556888027,
+          "samples": 4399380
+        },
+        "principled_basecolor": {
+          "mae": 0.05156416837174115,
+          "samples": 1286079
+        },
+        "principled_roughness": {
+          "mae": 0.11586849677155833,
+          "samples": 428693
+        },
+        "principled_metallic": {
+          "mae": 9.994263818014844e-07,
+          "samples": 428693
+        }
+      },
+      "aggregate_after": {
+        "diffcol": {
+          "mae": 0.023049663682651468,
+          "samples": 4399380
+        },
+        "principled_basecolor": {
+          "mae": 0.009029698638742385,
+          "samples": 1286079
+        },
+        "principled_roughness": {
+          "mae": 0.013660421030680348,
+          "samples": 428693
+        },
+        "principled_metallic": {
+          "mae": 9.994263818014844e-07,
+          "samples": 428693
+        }
+      }
+    },
+    "native_test_pixels_visible_depth_matched_nonemissive": 428693,
+    "native_fraction_of_test_visible_nonemissive": 0.2923318740367961,
+    "supervision": "Archived DiffCol on visible surfaces. Direct Cycles Principled BSDF BaseColor and Roughness replace their respective targets only on Valid > 0.5, matched source and archive depth within 0.02, and nonemissive pixels. All 350 training cameras are distinct from the eight evaluated cameras.",
+    "roughness": "Initialized to 0.5. Direct supervision applies only to Principled inputs; Gaussian visibility can share fitted values across surfaces.",
+    "metallic": "All 10 directly connected Principled materials have zero metallic. Metallic remained frozen at the Stage 0 activation floor. The experiment supplies no nonzero metallic validation."
+  },
+  "a8": {
+    "test_stems": [
+      "0000-0001",
+      "0040-0001",
+      "0048-0001",
+      "0088-0001",
+      "0120-0001",
+      "0240-0001",
+      "0320-0001",
+      "0376-0001"
+    ],
+    "reference": "Archive original and relit linear Radiance-exr. Camera poses and intrinsics registered before scoring.",
+    "settings": {
+      "scenarios": [
+        0,
+        110
+      ],
+      "spp": 64,
+      "bounces": 7,
+      "tmin": 0.01,
+      "nee": true,
+      "mis": true,
+      "rr": false,
+      "lightball_center": [
+        -1.6745,
+        -3.9433,
+        2.3537
+      ]
+    },
+    "psnr_domain": "Clipped sRGB, mean of per-channel PSNR in dB. LPIPS on clipped sRGB, FLIP on HDR linear RGB. Linear MAE on raw EXRs. Group means are equal-weight camera means.",
+    "view_means": {
+      "s0_original_gt": {
+        "noisy_psnr": 18.224572274638785,
+        "noisy_linear_mae": 0.2775878427080903,
+        "denoised_psnr": 22.2088029650878,
+        "denoised_linear_mae": 0.22282379624013005,
+        "denoised_lpips": 0.16352442931383848,
+        "denoised_hdr_flip": 0.2596183642745018
+      },
+      "s0_relit_gt": {
+        "noisy_psnr": 8.095221293499366,
+        "noisy_linear_mae": 1.436922754978071,
+        "denoised_psnr": 8.160887091308226,
+        "denoised_linear_mae": 1.437348614863057,
+        "denoised_lpips": 0.29761373810470104,
+        "denoised_hdr_flip": 0.6059925779700279
+      },
+      "s110_relit_gt": {
+        "noisy_psnr": 22.853792360688267,
+        "noisy_linear_mae": 0.04112702771812781,
+        "denoised_psnr": 30.31104965725419,
+        "denoised_linear_mae": 0.013576032375099717,
+        "denoised_lpips": 0.1317152138799429,
+        "denoised_hdr_flip": 0.16677155531942844
+      },
+      "light_response": {
+        "delta_linear_mae": 0.22173728376903878,
+        "no_edit_delta_linear_mae": 1.240747517861288
+      }
+    },
+    "edit_minus_no_edit_on_identical_relit_gt": {
+      "noisy_psnr": 14.758571067188901,
+      "noisy_linear_mae": -1.3957957272599433,
+      "denoised_psnr": 22.150162565945966,
+      "denoised_linear_mae": -1.4237725824879572,
+      "denoised_lpips": -0.16589852422475815,
+      "denoised_hdr_flip": -0.4392210226505995
+    },
+    "views_improved_on_relit_gt_denoised_psnr": 8,
+    "per_view": {
+      "0000-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.018218275052940443,
+            "samples": 583200
+          },
+          "principled_basecolor": {
+            "mae": 0.02415238302096686,
+            "samples": 50517
+          },
+          "principled_roughness": {
+            "mae": 0.012784511119921932,
+            "samples": 16839
+          },
+          "principled_metallic": {
+            "mae": 9.995935599515443e-07,
+            "samples": 16839
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 18.607954397234774,
+          "noisy_linear_mae": 0.09816121911161937,
+          "denoised_psnr": 24.84298053517684,
+          "denoised_linear_mae": 0.05055994923131199,
+          "denoised_lpips": 0.10607460141181946,
+          "denoised_hdr_flip": 0.20965522527694702
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 10.505367120510902,
+          "noisy_linear_mae": 0.2188210147297209,
+          "denoised_psnr": 10.678868041362993,
+          "denoised_linear_mae": 0.2192909490315589,
+          "denoised_lpips": 0.15779875218868256,
+          "denoised_hdr_flip": 0.44026750326156616
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 23.912069884112192,
+          "noisy_linear_mae": 0.022930376047566096,
+          "denoised_psnr": 31.504265013742266,
+          "denoised_linear_mae": 0.007526886937361299,
+          "denoised_lpips": 0.08086435496807098,
+          "denoised_hdr_flip": 0.15844090282917023
+        },
+        "light_response": {
+          "delta_linear_mae": 0.04378520375598412,
+          "no_edit_delta_linear_mae": 0.1703418784834884
+        }
+      },
+      "0040-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.023401205551019714,
+            "samples": 531966
+          },
+          "principled_basecolor": {
+            "mae": 0.008088057746010398,
+            "samples": 228687
+          },
+          "principled_roughness": {
+            "mae": 0.011928089062535079,
+            "samples": 76229
+          },
+          "principled_metallic": {
+            "mae": 9.994500394051696e-07,
+            "samples": 76229
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 17.73569692126952,
+          "noisy_linear_mae": 0.3571378661363537,
+          "denoised_psnr": 20.614522853982745,
+          "denoised_linear_mae": 0.3018566350175377,
+          "denoised_lpips": 0.19422554969787598,
+          "denoised_hdr_flip": 0.2981284260749817
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 5.652999712563548,
+          "noisy_linear_mae": 1.938286800420835,
+          "denoised_psnr": 5.39717501296943,
+          "denoised_linear_mae": 1.9500337532038936,
+          "denoised_lpips": 0.3636866509914398,
+          "denoised_hdr_flip": 0.5796374082565308
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 23.46482138040415,
+          "noisy_linear_mae": 0.02435526028387457,
+          "denoised_psnr": 29.965337919695365,
+          "denoised_linear_mae": 0.007434772450953258,
+          "denoised_lpips": 0.14259396493434906,
+          "denoised_hdr_flip": 0.18336571753025055
+        },
+        "light_response": {
+          "delta_linear_mae": 0.2977326270364706,
+          "no_edit_delta_linear_mae": 1.6724210353545201
+        }
+      },
+      "0048-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.026358221154832787,
+            "samples": 553821
+          },
+          "principled_basecolor": {
+            "mae": 0.009080472661403355,
+            "samples": 108429
+          },
+          "principled_roughness": {
+            "mae": 0.013876058931051963,
+            "samples": 36143
+          },
+          "principled_metallic": {
+            "mae": 9.993109829981395e-07,
+            "samples": 36143
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 17.73700259805631,
+          "noisy_linear_mae": 0.25593995413420784,
+          "denoised_psnr": 20.710795965091936,
+          "denoised_linear_mae": 0.20588954943100332,
+          "denoised_lpips": 0.16806167364120483,
+          "denoised_hdr_flip": 0.2830580770969391
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 7.38164364725713,
+          "noisy_linear_mae": 1.3669357683361494,
+          "denoised_psnr": 7.315607731472471,
+          "denoised_linear_mae": 1.353628522136732,
+          "denoised_lpips": 0.3155227303504944,
+          "denoised_hdr_flip": 0.674597978591919
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 22.126971403312915,
+          "noisy_linear_mae": 0.0645786726522636,
+          "denoised_psnr": 29.16136765686158,
+          "denoised_linear_mae": 0.02481917872271251,
+          "denoised_lpips": 0.1301138997077942,
+          "denoised_hdr_flip": 0.16659857332706451
+        },
+        "light_response": {
+          "delta_linear_mae": 0.20816497487800947,
+          "no_edit_delta_linear_mae": 1.193697535250801
+        }
+      },
+      "0088-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.019379106791916095,
+            "samples": 583200
+          },
+          "principled_basecolor": {
+            "mae": 0.025275402851472915,
+            "samples": 44604
+          },
+          "principled_roughness": {
+            "mae": 0.012966053413549417,
+            "samples": 14868
+          },
+          "principled_metallic": {
+            "mae": 9.99554432714536e-07,
+            "samples": 14868
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 18.66657458758374,
+          "noisy_linear_mae": 0.09121763922648989,
+          "denoised_psnr": 24.075222861583793,
+          "denoised_linear_mae": 0.04618724518175146,
+          "denoised_lpips": 0.08318735659122467,
+          "denoised_hdr_flip": 0.24126066267490387
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 12.348376499698908,
+          "noisy_linear_mae": 0.44773101132762627,
+          "denoised_psnr": 13.176084018789929,
+          "denoised_linear_mae": 0.43191494691785776,
+          "denoised_lpips": 0.1566428244113922,
+          "denoised_hdr_flip": 0.5307208299636841
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 22.020428611708915,
+          "noisy_linear_mae": 0.07554100781616455,
+          "denoised_psnr": 30.995147133568025,
+          "denoised_linear_mae": 0.026574816642781742,
+          "denoised_lpips": 0.09841351211071014,
+          "denoised_hdr_flip": 0.14579428732395172
+        },
+        "light_response": {
+          "delta_linear_mae": 0.05267645106876693,
+          "no_edit_delta_linear_mae": 0.41348977444522256
+        }
+      },
+      "0120-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.018957734864884772,
+            "samples": 583200
+          },
+          "principled_basecolor": {
+            "mae": 0.022221215026145262,
+            "samples": 52665
+          },
+          "principled_roughness": {
+            "mae": 0.008452387373524153,
+            "samples": 17555
+          },
+          "principled_metallic": {
+            "mae": 9.99640275463566e-07,
+            "samples": 17555
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 19.26278987136914,
+          "noisy_linear_mae": 0.0787951983008291,
+          "denoised_psnr": 27.06344387123362,
+          "denoised_linear_mae": 0.036094784121589917,
+          "denoised_lpips": 0.0779123529791832,
+          "denoised_hdr_flip": 0.15706290304660797
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 13.611537507257072,
+          "noisy_linear_mae": 0.16357749780790115,
+          "denoised_psnr": 14.350692521100925,
+          "denoised_linear_mae": 0.15498222390709723,
+          "denoised_lpips": 0.11637267470359802,
+          "denoised_hdr_flip": 0.5863894820213318
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 23.21562275911242,
+          "noisy_linear_mae": 0.0391276424920486,
+          "denoised_psnr": 35.10376984836208,
+          "denoised_linear_mae": 0.010454979456024723,
+          "denoised_lpips": 0.07850544154644012,
+          "denoised_hdr_flip": 0.13637478649616241
+        },
+        "light_response": {
+          "delta_linear_mae": 0.03553260798199391,
+          "no_edit_delta_linear_mae": 0.1284294778852633
+        }
+      },
+      "0240-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.024089138842712708,
+            "samples": 555333
+          },
+          "principled_basecolor": {
+            "mae": 0.01340462842834018,
+            "samples": 142785
+          },
+          "principled_roughness": {
+            "mae": 0.020258044287341646,
+            "samples": 47595
+          },
+          "principled_metallic": {
+            "mae": 9.994760316573322e-07,
+            "samples": 47595
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 18.28292720016228,
+          "noisy_linear_mae": 0.3536087014234388,
+          "denoised_psnr": 21.32873181350204,
+          "denoised_linear_mae": 0.2827983743225068,
+          "denoised_lpips": 0.1695668250322342,
+          "denoised_hdr_flip": 0.29289186000823975
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 5.617963262261151,
+          "noisy_linear_mae": 1.4657572484033972,
+          "denoised_psnr": 5.352713967785969,
+          "denoised_linear_mae": 1.4668011712332751,
+          "denoised_lpips": 0.36480918526649475,
+          "denoised_hdr_flip": 0.5811118483543396
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 23.188859773369416,
+          "noisy_linear_mae": 0.030741140228206242,
+          "denoised_psnr": 29.72509773133131,
+          "denoised_linear_mae": 0.010432486505412912,
+          "denoised_lpips": 0.1520262360572815,
+          "denoised_hdr_flip": 0.17190739512443542
+        },
+        "light_response": {
+          "delta_linear_mae": 0.2806874532089345,
+          "no_edit_delta_linear_mae": 1.2069002352238969
+        }
+      },
+      "0320-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.026617013660348316,
+            "samples": 538494
+          },
+          "principled_basecolor": {
+            "mae": 0.008013040510028872,
+            "samples": 265983
+          },
+          "principled_roughness": {
+            "mae": 0.013872737467695065,
+            "samples": 88661
+          },
+          "principled_metallic": {
+            "mae": 9.99364042599521e-07,
+            "samples": 88661
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 17.721845981183364,
+          "noisy_linear_mae": 0.3612976023962113,
+          "denoised_psnr": 19.910867845778956,
+          "denoised_linear_mae": 0.29892601720046375,
+          "denoised_lpips": 0.23173922300338745,
+          "denoised_hdr_flip": 0.3133273720741272
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 5.710224795983291,
+          "noisy_linear_mae": 1.7828145536024234,
+          "denoised_psnr": 5.40329975801587,
+          "denoised_linear_mae": 1.7904720317271194,
+          "denoised_lpips": 0.40238434076309204,
+          "denoised_hdr_flip": 0.8623127937316895
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 22.85012499696091,
+          "noisy_linear_mae": 0.03933663578017036,
+          "denoised_psnr": 29.86254540791887,
+          "denoised_linear_mae": 0.012210938061075809,
+          "denoised_lpips": 0.1612752377986908,
+          "denoised_hdr_flip": 0.19683173298835754
+        },
+        "light_response": {
+          "delta_linear_mae": 0.2988427413301765,
+          "no_edit_delta_linear_mae": 1.518029335417436
+        }
+      },
+      "0376-0001": {
+        "materials_final": {
+          "diffcol": {
+            "mae": 0.02906272963540938,
+            "samples": 470166
+          },
+          "principled_basecolor": {
+            "mae": 0.0030977955355794575,
+            "samples": 392409
+          },
+          "principled_roughness": {
+            "mae": 0.012956480004968388,
+            "samples": 130803
+          },
+          "principled_metallic": {
+            "mae": 9.99403886579603e-07,
+            "samples": 130803
+          }
+        },
+        "s0_original_gt": {
+          "noisy_psnr": 17.781786640251145,
+          "noisy_linear_mae": 0.6245445609355725,
+          "denoised_psnr": 19.12385797435247,
+          "denoised_linear_mae": 0.5602778154148753,
+          "denoised_lpips": 0.2774278521537781,
+          "denoised_hdr_flip": 0.2815623879432678
+        },
+        "s0_relit_gt": {
+          "noisy_psnr": 3.9336578024629203,
+          "noisy_linear_mae": 4.111458145196515,
+          "denoised_psnr": 3.6126556789682267,
+          "denoised_linear_mae": 4.131665320746923,
+          "denoised_lpips": 0.5036927461624146,
+          "denoised_hdr_flip": 0.5929027795791626
+        },
+        "s110_relit_gt": {
+          "noisy_psnr": 22.051440076525214,
+          "noisy_linear_mae": 0.03240548644472846,
+          "denoised_psnr": 26.170866546554045,
+          "denoised_linear_mae": 0.009154200224475485,
+          "denoised_lpips": 0.20992906391620636,
+          "denoised_hdr_flip": 0.17485904693603516
+        },
+        "light_response": {
+          "delta_linear_mae": 0.5564762108919742,
+          "no_edit_delta_linear_mae": 3.6226708708296753
+        }
+      }
+    }
+  },
+  "runtime": {
+    "hardware": "RTX 4090 24 GiB, CUDA 12.8, shared with other experiments",
+    "timings": {
+      "stage0": {
+        "elapsed_wall_s": 4912.0,
+        "max_process_rss_kib": 6924852
+      },
+      "diffcol": {
+        "elapsed_wall_s": 74.98,
+        "max_process_rss_kib": 6103952
+      },
+      "principled": {
+        "elapsed_wall_s": 81.14,
+        "max_process_rss_kib": 8009124
+      },
+      "s0": {
+        "elapsed_wall_s": 287.47,
+        "max_process_rss_kib": 6452540
+      },
+      "s110": {
+        "elapsed_wall_s": 123.91,
+        "max_process_rss_kib": 6474884
+      },
+      "score": {
+        "elapsed_wall_s": 4.93,
+        "max_process_rss_kib": 2005648
+      }
+    },
+    "sampled_whole_gpu_peak_mib": {
+      "stage0": 10954,
+      "material_and_a8": 4796
+    },
+    "sample_period_seconds": 5,
+    "a8_render_records": {
+      "0": {
+        "durations": [
+          35.996165381002356,
+          33.573181253006624,
+          33.67769919299462,
+          34.62569850699947,
+          35.07782205600233,
+          32.4069700809996,
+          32.47049113999674,
+          33.726693101998535
+        ],
+        "frame_ids": [
+          "0000-0001",
+          "0040-0001",
+          "0048-0001",
+          "0088-0001",
+          "0120-0001",
+          "0240-0001",
+          "0320-0001",
+          "0376-0001"
+        ],
+        "decomposition_errors": [
+          1.450025592930615e-07,
+          2.86102294921875e-06,
+          1.9073486328125e-06,
+          2.0483821572270244e-07,
+          1.775533746695146e-07,
+          1.9073486328125e-06,
+          1.9073486328125e-06,
+          1.9073486328125e-06
+        ],
+        "emissive_surfels_count": 2568,
+        "pbr_pt_use_nee": true,
+        "pbr_pt_use_mis": true,
+        "pbr_pt_shadow_tmin": 0.01,
+        "pbr_pt_use_russian_roulette": false,
+        "code_commit": "c2734dc910ba8968c723792ca508a511171df07b"
+      },
+      "110": {
+        "durations": [
+          15.038836611005536,
+          13.11823389500205,
+          13.497853014996508,
+          14.209195092997106,
+          14.609011207998265,
+          12.731806121999398,
+          12.62078248999751,
+          12.24612693900417
+        ],
+        "frame_ids": [
+          "0000-0001",
+          "0040-0001",
+          "0048-0001",
+          "0088-0001",
+          "0120-0001",
+          "0240-0001",
+          "0320-0001",
+          "0376-0001"
+        ],
+        "decomposition_errors": [
+          3.456352715147659e-08,
+          4.89053491037339e-08,
+          9.5367431640625e-07,
+          9.5367431640625e-07,
+          9.5367431640625e-07,
+          7.107337296474725e-08,
+          2.2358472051564604e-07,
+          1.1920928955078125e-07
+        ],
+        "emissive_surfels_count": 1000,
+        "pbr_pt_use_nee": true,
+        "pbr_pt_use_mis": true,
+        "pbr_pt_shadow_tmin": 0.01,
+        "pbr_pt_use_russian_roulette": false,
+        "code_commit": "c2734dc910ba8968c723792ca508a511171df07b"
+      }
+    },
+    "driver_timestamps": [
+      "2026-11-30T01:26:35+08:00",
+      "2026-11-30T02:40:21+08:00",
+      "DIFFCOL_DONE",
+      "_output/fourphase-livingroom-v1/Livingroom-principled-358.tar.gz: \u6210\u529f",
+      "2026-11-30T02:41:43+08:00",
+      "PRINCIPLED_DONE",
+      "2026-11-30T02:46:31+08:00",
+      "S0_DONE",
+      "2026-11-30T02:48:35+08:00",
+      "S110_DONE",
+      "2026-11-30T02:48:40+08:00",
+      "LIVINGROOM_TRANSFER_DONE"
+    ]
+  },
+  "linux_output_root": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output",
+  "linux_full_records": [
+    "fourphase-livingroom-v1",
+    "fourphase-livingroom-stage0",
+    "fourphase-livingroom-native-v1",
+    "fourphase-livingroom-native-v1-s0",
+    "fourphase-livingroom-native-v1-s110"
+  ],
+  "full_record_sha256": {
+    "diffcol/materials.json": "9e1b9397c8ec9abfccbb8076842b3ef8be7db25ece04c02b5b97b5d3a3237ee9",
+    "principled/materials.json": "b63d5a02980a6aa874574784693440f2c3542bc004431bf14ad1f4e7be85ab26",
+    "light-scores.json": "2c55fbb2c94d1e9cf54657302468c36d0f900df5ae691a079e612d3d8e83bda6",
+    "runtime-receipt.json": "b1aa7c4ad9be5f46491befa659fcedace2654f3c52a49d665bcfd619531085c4"
+  },
+  "transfer_scope": "Independently trained Livingroom geometry and materials, physical removal of its original emitters and insertion of the native lightball. The A8 RGB scores measure this complete light edit. Kitchen-specific window clipping and nonzero metallic recovery require separate trials."
+}
