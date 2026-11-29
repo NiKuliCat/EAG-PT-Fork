@@ -1,0 +1,17 @@
+{
+  "protocol": "kitchen-metallic-v1",
+  "seed": 0,
+  "budgets": [30, 400],
+  "starting_point": "Reload the same Stage 1 PLY independently for both budgets. Report its frozen Metallic as well as the reinitialized 0.05 baseline.",
+  "initial_metallic": 0.05,
+  "learning_rate": 0.05,
+  "optimizer": "Adam on the activated Metallic parameter, projection to [0,1] after every step",
+  "loss": "For each camera average the SmoothL1 means over available classes, positive GT Metallic > 0.5 and negative <= 0.5. Use the original continuous targets.",
+  "mask": "Finite 0 < original GT depth < 1e8; max abs RGB emission <= 1e-6; at least one GT BaseColor, Roughness or Metallic magnitude >= 1e-6.",
+  "training": "350 manifest indices not divisible by 8. Partition by supported positive pixel fraction into zero, low positive (<= median over positive training views), high positive (>median). For each epoch shuffle within each stratum with Random(0), then interleave zero,low,high until all 350 have appeared exactly once. Continue the same RNG into the next epoch.",
+  "screen": {"data": "pooled training pixels across the full 350 original training views", "baseline": "init_005", "class_balanced_mae_decrease_strict": true, "maximum_absolute_negative_mae_increase": 0.05},
+  "heldout": {"full": "all 50 manifest indices divisible by 8", "subset": [24, 48, 136, 176, 208, 304, 336, 376], "strata": "use the cutoff measured on the 350 training views"},
+  "a8": {"scene_ids": [0, 100], "sphere_center": [1.0, 0.0, 2.25], "window_clip": false, "spp": 64, "bounces": 7, "shadow_tmin": 0.01, "nee": true, "mis": true, "russian_roulette": false, "reference": "_output/kitchen-four-phase-v1/test50", "stage1_s0": ["_output/fourphase-test50-native-s0/2-pathtracing-spp64"], "stage1_s100": ["_output/fourphase-diagnostic-baseline/2-pathtracing-spp64", "_output/fourphase-test45-baseline/2-pathtracing-spp64"]},
+  "adoption": {"material_comparison": "400-step model against init_005 on all 50 untrained views", "class_balanced_mae_decrease_strict": true, "maximum_absolute_negative_mae_increase": 0.05, "minimum_recall_strict": 0.0, "render_comparison": "Identical production A8 settings and references on the fixed eight cameras for Stage 1 and the 400-step candidate; both original S0 and relit S100 required", "maximum_mean_denoised_psnr_drop_db_per_scene": 0.2, "report_per_view": ["linear_mae", "noisy_psnr", "denoised_psnr", "denoised_lpips", "denoised_hdr_flip"]},
+  "frozen": "All PLY vertex fields except metallics must match bit-for-bit."
+}
