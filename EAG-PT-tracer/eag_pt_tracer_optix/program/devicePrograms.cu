@@ -1146,7 +1146,14 @@ namespace osc
                         break;
 
                     if (max_component(hit_emission) > 0.0f)
-                        indirect_radiance += throughput * hit_emission;
+                    {
+                        // The first surface-to-emitter segment is direct for both MIS strategies.
+                        const float3 contribution = throughput * hit_emission;
+                        if (bounce == 0)
+                            direct_radiance += contribution;
+                        else
+                            indirect_radiance += contribution;
+                    }
 
                     const float surface_distance = dominant_distance > 0.0f
                                                        ? dominant_distance
