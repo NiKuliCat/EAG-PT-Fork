@@ -115,7 +115,7 @@ def compare_training(args):
     return summaries
 
 
-def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None, *, visible_audit=False):
+def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None, *, visible_audit=False, on_material=None):
     import torch
     import eag_pt_tracer_optix as optix
     from libraries.classes import (
@@ -180,9 +180,11 @@ def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None, *, visible_
             views = {}
             audit = MaterialAudit() if visible_audit else None
             for camera, target_base, target_roughness, valid, masks in targets:
-                base, roughness, _ = Differentiable_EAG_OptiX_materialpass(camera, renderer, gaussians)
+                base, roughness, metallic = Differentiable_EAG_OptiX_materialpass(camera, renderer, gaussians)
                 base = base.cpu().numpy()
                 roughness = roughness[0].cpu().numpy()
+                if on_material is not None:
+                    on_material(label, camera, base, roughness, metallic[0].cpu().numpy(), valid)
                 totals = measure_materials(
                     base, roughness, target_base, target_roughness, valid, masks,
                 )

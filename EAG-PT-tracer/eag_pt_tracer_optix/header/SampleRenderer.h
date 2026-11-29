@@ -22,6 +22,8 @@ namespace osc
         SampleRenderer();
 
         ~SampleRenderer();
+        void setKitchenWindowClip(int source_count, float plane_y, float x_min, float x_max,
+                                  float z_min, float z_max, float guard);
 
         /*! build an acceleration structure for the given triangle mesh */
         void buildAccel(int triangles_vertices_count, uintptr_t triangles_vertices, int triangle_indices_count, uintptr_t triangles_indices);
@@ -283,7 +285,7 @@ namespace osc
 
         /*! @{ our launch parameters, on the host, and the buffer to store
             them on the device */
-        LaunchParams launchParams;
+        LaunchParams launchParams{};
         CUDABuffer launchParamsBuffer;
         /*! @} */
 

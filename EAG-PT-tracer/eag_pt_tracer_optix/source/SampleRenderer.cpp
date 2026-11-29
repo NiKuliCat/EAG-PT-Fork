@@ -426,6 +426,18 @@ namespace osc
     std::cout << "#osc: context, module, pipeline, etc, all set up ..." << std::endl;
   }
 
+  void SampleRenderer::setKitchenWindowClip(int source_count, float plane_y, float x_min, float x_max,
+                                            float z_min, float z_max, float guard)
+  {
+    launchParams.window_clip_source_count = source_count;
+    launchParams.window_plane_y = plane_y;
+    launchParams.window_x_min = x_min;
+    launchParams.window_x_max = x_max;
+    launchParams.window_z_min = z_min;
+    launchParams.window_z_max = z_max;
+    launchParams.window_guard = guard;
+  }
+
   SampleRenderer::~SampleRenderer()
   {
     std::cout << "#osc: called ~SampleRenderer() ..." << std::endl;

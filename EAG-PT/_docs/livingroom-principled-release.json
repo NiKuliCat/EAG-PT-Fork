@@ -1,0 +1,52 @@
+{
+  "dataset": "Livingroom original-light native Principled labels",
+  "split_counts": {
+    "train": {
+      "valid_pixels": 21706504,
+      "archive_depth_matched_valid": 21706256,
+      "total_pixels": 68040000,
+      "depth_mask_disagreements": 23,
+      "frames": 350,
+      "elapsed_render_checks_seconds": 34.35989139904268
+    },
+    "test": {
+      "valid_pixels": 431430,
+      "archive_depth_matched_valid": 431423,
+      "total_pixels": 1555200,
+      "depth_mask_disagreements": 2,
+      "frames": 8,
+      "elapsed_render_checks_seconds": 0.9169557997956872
+    }
+  },
+  "scope": "Only pixels with Valid>0.5 have a label. Depth can be checked against Depth-exr with 0.02 tolerance. All directly connected source Principled Metallic inputs are constant zero.",
+  "source_sha256": "adb8abaaa5eebf78da988b2328f42f830ec167c0eecab02709dcfaea734d1811",
+  "cameras_sha256": "60429e2be8cf325f40db0ed0fce4385d7443c1a809659bd4aef7696a9451a527",
+  "manifest_sha256": "3e742da308069928c638065845c6d6c901965c3bb3b62ae5a386e9b46f460ba4",
+  "exr_count": 1790,
+  "sorted_receipt_exr_list_sha256": "2e4f4fec7845d2e27c0d5dda128de0081b9534cebec814274704226064beb816",
+  "archive_sha256": "d0adf75bed02539915609eadadec66aec3e1da83f63dc774da898dc4fca04b5c",
+  "archive_bytes": 301020154,
+  "archive_path": "Livingroom-principled-358.tar.gz",
+  "test_indices": [
+    0,
+    40,
+    48,
+    88,
+    120,
+    240,
+    320,
+    376
+  ],
+  "supported_materials": [
+    "CeramicBSDF",
+    "DishesBSDF",
+    "FloorBSDF",
+    "LampStandBSDF",
+    "RadiatorBaseBSDF",
+    "RadiatorPanelsEnamelBSDF",
+    "RadioPlasticBSDF",
+    "SofaLeatherBSDF",
+    "TableBSDF",
+    "WhitePaintBSDF"
+  ]
+}

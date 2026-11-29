@@ -1621,11 +1621,38 @@ namespace osc
             fixed_proposal ? dot(upstream, jacobian[2]) : 0.0f);
     }
 
+    // Clip only the protruding support of an interior-centered, nonemitting original surfel.
+    // Exterior-centered real geometry and every surfel appended with the new light stay visible.
+    static __forceinline__ __device__ bool hit_exits_kitchen_window(int id, float distance)
+    {
+        const auto &p = optixLaunchParams;
+        if (id >= p.window_clip_source_count)
+            return false;
+        const float3 origin = optixGetWorldRayOrigin();
+        const float3 direction = optixGetWorldRayDirection();
+        if (direction.y <= 0.f || origin.y >= p.window_plane_y - p.window_guard ||
+            origin.y + distance * direction.y <= p.window_plane_y + p.window_guard)
+            return false;
+        const float t_plane = (p.window_plane_y - origin.y) / direction.y;
+        const float x = origin.x + t_plane * direction.x;
+        const float z = origin.z + t_plane * direction.z;
+        return x > p.window_x_min + p.window_guard && x < p.window_x_max - p.window_guard &&
+               z > p.window_z_min + p.window_guard && z < p.window_z_max - p.window_guard &&
+               p.surfels_positions[id].y < p.window_plane_y - p.window_guard &&
+               p.surfels_emissives[id] <= 0.1f;
+    }
+
     extern "C" __global__ void __anyhit__ah()
     {
         PerRayData &per_ray_data = *(PerRayData *)getPerRayData<PerRayData>();
 
         float distance = optixGetRayTmax();
+        if (optixLaunchParams.window_clip_source_count > 0 &&
+            hit_exits_kitchen_window(optixGetPrimitiveIndex() / 2, distance))
+        {
+            optixIgnoreIntersection();
+            return;
+        }
 
         if (distance < per_ray_data.buffer[ANYHIT_CHUNK_BUFFER_SIZE - 1].distance)
         {

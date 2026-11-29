@@ -16,6 +16,8 @@ USE_RUSSIAN_ROULETTE="${9:-false}"
 SHADOW_TMIN="${10:-0.00001}"
 FRAME_IDS="${11:-}"
 KITCHEN_LIGHTBALL_CENTER="${12:-1,0,2.25}"
+USE_LEGACY_DATASET="${13:-false}"
+KITCHEN_WINDOW_CLIP="${14:-false}"
 
 GIT_COMMIT="$(git rev-parse HEAD)"
 GIT_STATUS="$(git status --short)"
@@ -59,6 +61,8 @@ mkdir -p logs
   echo "shadow_tmin=${SHADOW_TMIN}"
   echo "requested_frame_ids=${FRAME_IDS}"
   echo "kitchen_lightball_center=${KITCHEN_LIGHTBALL_CENTER}"
+  echo "kitchen_window_clip=${KITCHEN_WINDOW_CLIP}"
+  echo "use_legacy_dataset=${USE_LEGACY_DATASET}"
   nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
   nvcc --version
   python --version
@@ -67,6 +71,7 @@ mkdir -p logs
 
 python editing-and-rendering.py \
   --PBR_ENABLED true \
+  --PBR_USE_LEGACY_DATASET "${USE_LEGACY_DATASET}" \
   --DATASET_IS_SYNTHETIC true \
   --NVS_DATASET_PATH "${DATASET_PATH}" \
   --EAG_PLY_PATH "${PLY_PATH}" \
@@ -81,6 +86,7 @@ python editing-and-rendering.py \
   --PBR_PT_SHADOW_TMIN "${SHADOW_TMIN}" \
   --PBR_PT_FRAME_IDS "${FRAME_IDS}" \
   --PBR_KITCHEN_LIGHTBALL_CENTER "${KITCHEN_LIGHTBALL_CENTER}" \
+  --PBR_KITCHEN_WINDOW_CLIP "${KITCHEN_WINDOW_CLIP}" \
   --PBR_PT_USE_RUSSIAN_ROULETTE "${USE_RUSSIAN_ROULETTE}" \
   --PBR_PT_RR_START_BOUNCE 3 \
   --PBR_PT_LIGHT_SAMPLES 1 \

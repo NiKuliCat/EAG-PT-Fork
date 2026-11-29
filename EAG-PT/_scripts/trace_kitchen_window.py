@@ -110,8 +110,8 @@ def main():
     parser.add_argument("--frames", default="40,120,240,320,128")
     parser.add_argument("--samples-per-region", type=int, default=32)
     args = parser.parse_args()
-    import eag_pt_tracer_optix as optix
     import torch
+    import eag_pt_tracer_optix as optix
     from libraries.classes import Differentiable_EAG_OptiX_nobounce, EAGNvsDataset, EmissionAwareGaussians
     from libraries.configs import TracerConfig
     from libraries.kitchen_relighting import relight_kitchen

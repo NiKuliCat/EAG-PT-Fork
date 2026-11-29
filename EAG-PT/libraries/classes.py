@@ -25,6 +25,7 @@ from libraries.utilities import (
 
 
 import eag_pt_tracer_optix
+from libraries.kitchen_relighting import configure_window_clip
 
 # [START: add backward]
 
@@ -709,6 +710,7 @@ class EAGNvsDataset:
 
         # []
 
+        pbr_layout = tracer_config.PBR_ENABLED and not getattr(tracer_config, "PBR_USE_LEGACY_DATASET", False)
         frames = contents["frames"]
         if frame_names is not None:
             selected = set(frame_names)
@@ -751,7 +753,7 @@ class EAGNvsDataset:
             #     )
             # )
             # [EFT]
-            image_dir = "Image" if tracer_config.PBR_ENABLED else "Radiance-exr"
+            image_dir = "Image" if pbr_layout else "Radiance-exr"
             image_radiance_rgb_linear_premultiplied: torch.Tensor = (
                 UTILITIES_IO.ReadExrImage(
                     transforms_json_path.parent
@@ -846,14 +848,14 @@ class EAGNvsDataset:
 
             possible_labeled_emissive_path = (
                 transforms_json_path.parent
-                / ("Emit" if tracer_config.PBR_ENABLED else "Emissive-exr")
+                / ("Emit" if pbr_layout else "Emissive-exr")
                 / f"{frame['file_name']}.exr"
             )
             if possible_labeled_emissive_path.exists():
                 labeled_emissive = UTILITIES_IO.ReadExrDepthFromBlender(
                     possible_labeled_emissive_path
                 ).to(dtype=torch.float32)
-                if tracer_config.PBR_ENABLED:
+                if pbr_layout:
                     # Emit is RGB radiance, while the original EAG-PT emissive
                     # property is a scalar light-source mask.
                     labeled_emissive = (
@@ -867,7 +869,7 @@ class EAGNvsDataset:
 
             # [load image_normal and image_depth]
 
-            normal_dir = "Normal" if tracer_config.PBR_ENABLED else "Normal-exr"
+            normal_dir = "Normal" if pbr_layout else "Normal-exr"
             image_normal = UTILITIES_IO.ReadExrNormalFromBlender(
                 transforms_json_path.parent / f"{normal_dir}/{frame['file_name']}.exr"
             )
@@ -875,20 +877,20 @@ class EAGNvsDataset:
 
             if tracer_config.DATASET_IS_SYNTHETIC:
 
-                depth_dir = "Depth" if tracer_config.PBR_ENABLED else "Depth-exr"
+                depth_dir = "Depth" if pbr_layout else "Depth-exr"
                 image_depth = UTILITIES_IO.ReadExrDepthFromBlender(
                     transforms_json_path.parent / f"{depth_dir}/{frame['file_name']}.exr"
                 )
                 camera.gt_image_depth = image_depth.cpu()
 
-                if not tracer_config.PBR_ENABLED:
+                if not pbr_layout:
                     # Legacy synthetic datasets expose DiffCol.
                     image_albedo = UTILITIES_IO.ReadExrDepthFromBlender(
                         transforms_json_path.parent / f"DiffCol/{frame['file_name']}.exr"
                     )[:3]
                     camera.gt_image_albedo = image_albedo.cpu()
 
-            if tracer_config.PBR_ENABLED:
+            if pbr_layout:
                 pbr_root = transforms_json_path.parent
                 required_pbr_paths = {
                     "Emit": pbr_root / f"Emit/{frame['file_name']}.exr",
@@ -2068,6 +2070,7 @@ class EmissionAwareGaussians:
         # [optix backend - build scene acceleration structure]
 
         sample_renderer = eag_pt_tracer_optix.SampleRenderer()
+        configure_window_clip(sample_renderer, tracer_config)
         triangles_vertices, triangles_indices = (
             self.get_triangles_vertices_and_indices_for_optix_build_acceleration_structure()
         )
@@ -2457,6 +2460,7 @@ class EmissionAwareGaussians:
         # [optix backend]
 
         sample_renderer = eag_pt_tracer_optix.SampleRenderer()
+        configure_window_clip(sample_renderer, tracer_config)
         triangles_vertices, triangles_indices = (
             self.get_triangles_vertices_and_indices_for_optix_build_acceleration_structure()
         )
@@ -2605,6 +2609,7 @@ class EmissionAwareGaussians:
         # [optix backend]
 
         sample_renderer = eag_pt_tracer_optix.SampleRenderer()
+        configure_window_clip(sample_renderer, tracer_config)
         triangles_vertices, triangles_indices = (
             self.get_triangles_vertices_and_indices_for_optix_build_acceleration_structure()
         )

@@ -110,6 +110,7 @@ def main(tracer_config: TracerConfig):
         )
 
         edited_gaussians = relight_kitchen(gaussians, gaussians_lightball, tracer_config.PBR_KITCHEN_LIGHTBALL_CENTER)
+        tracer_config.kitchen_source_count = gaussians.count
 
     # [110 - Blender-livingroom turning off all lights, and insert the lightball]
     if tracer_config.I_SCENE_EDITING_SCENARIO == 110:

@@ -56,6 +56,7 @@ class TracerConfig(BaseConfig):
 
         # [PBR material recovery]
         self.PBR_ENABLED: bool = False
+        self.PBR_USE_LEGACY_DATASET: bool = False
         self.PBR_STAGE: int = 0
         self.PBR_ITERATIONS: int = 400
         self.PBR_SPP: int = 256
@@ -91,6 +92,7 @@ class TracerConfig(BaseConfig):
         self.PBR_PT_BOUNCE_LIMIT: int = 7
         self.PBR_PT_FRAME_IDS: str = ""
         self.PBR_KITCHEN_LIGHTBALL_CENTER: str = "1,0,2.25"
+        self.PBR_KITCHEN_WINDOW_CLIP: bool = False
         self.PBR_PT_RENDER_NOBOUNCE: bool = True
         self.PBR_PT_RENDER_SINGLEBOUNCE: bool = True
         self.PBR_PT_RENDER_PATH_TRACING: bool = True
