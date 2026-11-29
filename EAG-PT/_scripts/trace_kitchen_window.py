@@ -76,6 +76,33 @@ def composite(hits, opacity):
     return rows
 
 
+def native_order_weights(intersections, accepted_ids, accepted_distances, opacity):
+    rows = []
+    trans = 1.
+    for idx, distance in zip(accepted_ids, accepted_distances):
+        i = int(idx)
+        found = intersections[intersections[:, 1] == i]
+        if not len(found):
+            raise ValueError(f"Native surfel {i} at distance {distance} lacks a geometric triangle intersection")
+        t, _, u, v = found[np.argmin(abs(found[:, 0] - distance))]
+        alpha = float(opacity[i] * np.exp(-.5 * (u*u + v*v)))
+        rows.append((i, t, trans, alpha, trans * alpha))
+        trans *= 1 - alpha
+    return rows
+
+
+def reduce_hits(hits, tags, emissive):
+    out = np.zeros(6)
+    for i, dist, _, _, weight in hits:
+        out[0] += weight
+        out[1] += weight * dist
+        out[2:5] += weight * tags[i]
+        out[5] += weight * emissive[i]
+    if out[0]:
+        out[1] /= out[0]
+    return out
+
+
 def regions(emit, depth):
     window = emit > 1e-6
     core = ndimage.binary_erosion(emit >= EMIT_CORE, structure=np.ones((3, 3)), iterations=2)
@@ -186,6 +213,7 @@ def main():
     extra_occurrences = 0
     sequence_matches = 0
     t_differences = []
+    ordered_errors = []
     all_ids = {}
     with (args.output / "primary-hits.jsonl").open("x", encoding="utf-8") as log, torch.no_grad():
         for camera in cams:
@@ -226,26 +254,24 @@ def main():
                     hits = composite(np.repeat(intersections, np.array(repeat, dtype=int), axis=0), opacity)
                     same_order = [h[0] for h in hits] == accepted_ids.tolist()
                     sequence_matches += int(same_order)
-                    if same_order and hits:
-                        t_differences.extend(np.abs(np.array([h[1] for h in hits]) - accepted_distances))
+                    attribution = native_order_weights(intersections, accepted_ids, accepted_distances, opacity)
+                    t_differences.extend(np.abs(np.array([h[1] for h in attribution]) - accepted_distances))
                     sparse = []
-                    replay = np.zeros(6)
-                    for i, dist, trans, alpha, weight in hits:
+                    replay = reduce_hits(hits, tags, emissive)
+                    ordered = reduce_hits(attribution, tags, emissive)
+                    for i, dist, trans, alpha, weight in attribution:
                         counts[i] += weight
-                        replay[0] += weight
-                        replay[1] += weight * dist
-                        replay[2:5] += weight * tags[i]
-                        replay[5] += weight * emissive[i]
                         point_offset = float((origin + d * dist - plane) @ normal)
                         sparse.append(dict(id=i, ray_distance=float(dist), signed_hit_to_window=point_offset,
                                            transmittance=trans, alpha=alpha, weight=weight,
                                            emissive=float(emissive[i]), candidate=bool(candidate[i])))
-                    replay[1] = replay[1] / replay[0] if replay[0] else 0
                     error = np.abs(replay - maps[y, x])
                     errors.append(error)
+                    ordered_errors.append(np.abs(ordered - maps[y, x]))
                     log.write(json.dumps(dict(frame=name, region=name_region, row=int(y), column=int(x),
                               original_camera_z=float(depth[y, x]), native=maps[y, x].tolist(), replay=replay.tolist(),
                               optix_hit_ids=accepted_ids.tolist(), optix_hit_distances=accepted_distances.tolist(),
+                              native_order_cpu_replay=ordered.tolist(),
                               matches_native_id_order=same_order, extra_native_occurrences=extra,
                               hits=sparse), allow_nan=False) + "\n")
                 errors = np.stack(errors)
@@ -263,6 +289,7 @@ def main():
             print(f"{name}: saved native weight/depth maps and {sum(r['sparse_rays'] for r in results.values())} rays",
                   flush=True)
     errors = np.stack(all_errors)
+    ordered_errors = np.stack(ordered_errors)
     # Distance is in scene units. Weight fields are unitless.
     ok = (errors[:, 1] < .005) & (np.delete(errors, 1, axis=1).max(axis=1) < .002)
     summary["sparse_native_validation"] = dict(rays=len(ok), passing=int(ok.sum()), fraction=float(ok.mean()),
@@ -271,6 +298,8 @@ def main():
                                                extra_native_occurrences=extra_occurrences,
                                                matched_independent_order=sequence_matches,
                                                per_hit_t_q95=float(np.quantile(t_differences, .95)) if t_differences else None,
+                                               per_id_attribution="Native accepted order; independently recomputed triangle UV, alpha and transmittance.",
+                                               ordered_replay_max_abs_error=ordered_errors.max(axis=0).tolist(),
                                                q95_abs_error=np.quantile(errors, .95, axis=0).tolist())
     top = sorted(all_ids.items(), key=lambda p: sum(p[1].values()), reverse=True)[:64]
     summary["window_core_top_ids"] = [
@@ -278,6 +307,8 @@ def main():
              emissive=float(emissive[i]), center=xyz[i].tolist(), center_to_window=float(signed_center[i]))
         for i, views in top]
     save(args.output / "trace-summary.json", summary)
+    if (ordered_errors[:, 1] >= .005).any() or (np.delete(ordered_errors, 1, axis=1) >= .002).any():
+        raise ValueError("Native-order per-ID attribution fails the existing independent replay tolerances")
     if ok.mean() < .95:
         raise ValueError(f"Only {ok.mean():.2%} of sparse CPU/GPU primary rays matched. Review trace-summary.json.")
 
