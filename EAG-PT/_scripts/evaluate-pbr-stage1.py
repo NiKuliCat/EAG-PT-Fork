@@ -115,13 +115,14 @@ def compare_training(args):
     return summaries
 
 
-def evaluate(args):
+def evaluate(args, checkpoints=None, render_spp=0):
     import torch
     import eag_pt_tracer_optix as optix
     from libraries.classes import (
         Differentiable_EAG_OptiX_materialpass,
         EAGNvsDataset,
         EmissionAwareGaussians,
+        singlebounce_rgb_errors,
     )
     from libraries.utilities import setup_torch_and_random
 
@@ -159,7 +160,9 @@ def evaluate(args):
 
     results = {}
     gaussian_count = None
-    for label, checkpoint in (("aov_only", args.baseline), ("roughness_smooth", args.smoothed)):
+    if checkpoints is None:
+        checkpoints = (("aov_only", args.baseline), ("roughness_smooth", args.smoothed))
+    for label, checkpoint in checkpoints:
         with torch.no_grad():
             gaussians = EmissionAwareGaussians.LoadPly(checkpoint)
             if gaussian_count is not None and gaussians.count != gaussian_count:
@@ -177,6 +180,10 @@ def evaluate(args):
                     base.cpu().numpy(), roughness[0].cpu().numpy(),
                     target_base, target_roughness, valid, masks,
                 )
+                if render_spp:
+                    pq, linear = singlebounce_rgb_errors(camera, renderer, gaussians, render_spp)
+                    for name, errors in (("pq_l1", pq), ("linear_rgb_mae", linear)):
+                        totals[name] = (errors.sum(dtype=torch.float64).item(), errors.numel())
                 views[camera.name] = summarize(totals)
                 for name, (error, count) in totals.items():
                     previous_error, previous_count = aggregate.get(name, (0.0, 0))

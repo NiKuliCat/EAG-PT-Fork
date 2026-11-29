@@ -65,7 +65,9 @@ class TracerConfig(BaseConfig):
         self.PBR_LAMBDA_BASECOLOR: float = 1.0
         self.PBR_LAMBDA_ROUGHNESS: float = 0.5
         self.PBR_LAMBDA_METALLIC: float = 1.0
-        self.PBR_LAMBDA_RENDER: float = 0.1
+        self.PBR_LAMBDA_RENDER: float = 0.0
+        self.PBR_TRAIN_FRAME_IDS: str = ""
+        self.PBR_CHECK_RENDER_GRADIENT: bool = False
         self.PBR_LAMBDA_SMOOTH: float = 0.0
 
         # [PBR path tracing]

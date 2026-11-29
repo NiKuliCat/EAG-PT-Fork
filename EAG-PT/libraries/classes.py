@@ -313,6 +313,45 @@ class EAG_OptiX_nobounce(torch.autograd.Function):
         )
 
 
+def select_frame_cameras(cameras, frame_ids):
+    """Resolve requested numeric frame IDs only within the supplied split."""
+    if len(set(frame_ids)) != len(frame_ids) or any(i < 0 for i in frame_ids):
+        raise ValueError(f"Expected unique nonnegative frame IDs: {frame_ids}")
+    selected = {}
+    for camera in cameras:
+        prefix = str(camera.name).replace("\\", "/").rsplit("/", 1)[-1].split("-", 1)[0]
+        if prefix.isdecimal() and int(prefix) in frame_ids:
+            key = int(prefix)
+            if key in selected:
+                raise ValueError(f"Ambiguous frame ID {key}")
+            selected[key] = camera
+    if missing := set(frame_ids) - selected.keys():
+        raise ValueError(f"Missing frame IDs in requested split: {sorted(missing)}")
+    return [selected[key] for key in frame_ids]
+
+
+def singlebounce_rgb_errors(camera, renderer, surfels, spp):
+    """Return PQ and linear residual magnitudes on the same GT-defined pixels."""
+    if spp < 1:
+        raise ValueError("Single-bounce SPP must be positive.")
+    pixels, _ = Differentiable_EAG_OptiX_singlebounce(
+        camera, spp, renderer, surfels, fixed_proposal=True
+    )
+    prediction = pixels.T.reshape(3, camera.image_height, camera.image_width)
+    target = camera.gt_image_radiance_rgb_linear_premultiplied[:3].to(pixels.device)
+    depth = camera.gt_image_depth[0].to(pixels.device)
+    emit = camera.gt_image_emission_rgb[:3].to(pixels.device)
+    valid = (depth > 0) & depth.isfinite() & target.isfinite().all(dim=0)
+    valid &= emit.abs().amax(dim=0) <= 1e-6
+    if not valid.any():
+        raise ValueError(f"No valid non-emissive RGB pixels in {camera.name}.")
+    prediction, target = prediction[:, valid], target[:, valid]
+    if not prediction.isfinite().all():
+        raise ValueError(f"Nonfinite single-bounce prediction in {camera.name}.")
+    pq = (UTILITIES_COLOUR.LinearToPq(prediction) - UTILITIES_COLOUR.LinearToPq(target)).abs()
+    return pq, (prediction - target).abs()
+
+
 def Differentiable_EAG_OptiX_singlebounce(
     camera: EAGCamera,
     spp: int,
@@ -3651,6 +3690,18 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
         ]
         optimizer = torch.optim.Adam(params, lr=0.0)
         device = self.positions.device
+        render_weight = float(tracer_config.PBR_LAMBDA_RENDER) if stage == 1 else 0.0
+        if not math.isfinite(render_weight) or render_weight < 0:
+            raise ValueError("PBR_LAMBDA_RENDER must be finite and nonnegative.")
+        cameras = self.nvs_dataset.train_set_cameras
+        camera_rng = random
+        if stage == 1 and tracer_config.PBR_TRAIN_FRAME_IDS:
+            frame_ids = [int(x) for x in tracer_config.PBR_TRAIN_FRAME_IDS.split(",")]
+            cameras = select_frame_cameras(cameras, frame_ids)
+            camera_rng = random.Random(0)
+        gradient_norms = {}
+        if stage == 1 and tracer_config.PBR_CHECK_RENDER_GRADIENT and not render_weight:
+            raise ValueError("Render gradient verification requires positive render weight.")
         neighbor_edges = None
         graph_seconds = 0.0
         if stage == 1:
@@ -3684,7 +3735,7 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             torch.cuda.synchronize(device)
         training_start = time.perf_counter()
         for iteration in range(tracer_config.PBR_ITERATIONS):
-            camera = random.choice(self.nvs_dataset.train_set_cameras)
+            camera = camera_rng.choice(cameras)
             if stage == 1:
                 camera_sequence.append(str(camera.name))
             if camera.gt_image_basecolor is None:
@@ -3709,16 +3760,33 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             if neighbor_edges is not None:
                 smooth_loss = roughness_neighbor_loss(self.roughnesses, *neighbor_edges)
                 loss = aov_loss + smooth_weight * smooth_loss
+            render_loss = None
+            if render_weight:
+                errors, _ = singlebounce_rgb_errors(camera, sample_renderer, self, tracer_config.PBR_SPP)
+                render_loss = errors.mean()
+                if iteration == 0 and tracer_config.PBR_CHECK_RENDER_GRADIENT:
+                    gradients = torch.autograd.grad(
+                        render_loss, (self.parameters_albedos, self.parameters_roughnesses),
+                        retain_graph=True,
+                    )
+                    for key, gradient in zip(("basecolor", "roughness"), gradients):
+                        norm = gradient.norm().item()
+                        if not math.isfinite(norm) or norm == 0:
+                            raise RuntimeError(f"{camera.name}: invalid render-only {key} gradient {norm}")
+                        gradient_norms[key] = norm
+                loss = loss + render_weight * render_loss
             optimizer.zero_grad()
-            loss.backward()
+            if stage == 1:
+                loss.backward(inputs=(self.parameters_albedos, self.parameters_roughnesses))
+            else:
+                loss.backward()
             optimizer.step()
             if iteration % 50 == 0:
                 ExLog(f"PBR stage {stage}, iter {iteration}, loss {loss.item():.6f}")
-            if stage == 1 and (
-                iteration % 50 == 0 or iteration + 1 == tracer_config.PBR_ITERATIONS
-            ):
+            if stage == 1:
                 loss_samples.append({
                     "iteration": iteration + 1,
+                    "render_pq_l1": None if render_loss is None else render_loss.item(),
                     "aov_loss": aov_loss.item(),
                     "roughness_smooth_loss": 0.0 if smooth_loss is None else smooth_loss.item(),
                     "total_loss": loss.item(),
@@ -3729,6 +3797,10 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                 "stage": stage,
                 "iterations": tracer_config.PBR_ITERATIONS,
                 "roughness_smooth_weight": smooth_weight,
+                "render_weight": render_weight,
+                "render_spp": tracer_config.PBR_SPP if render_weight else 0,
+                "render_only_gradient_norms": gradient_norms,
+                "gaussian_count": self.count,
                 "roughness_neighbor_edges": 0 if neighbor_edges is None else neighbor_edges[0].numel(),
                 "roughness_graph_seconds": graph_seconds,
                 "training_loop_seconds": time.perf_counter() - training_start,
