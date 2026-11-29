@@ -851,6 +851,8 @@ namespace osc
       bool use_disney_sampling,
       bool use_nee,
       bool use_mis,
+      bool exclude_shadow_source,
+      bool exclude_shadow_target,
       bool use_russian_roulette,
       int rr_start_bounce,
       int light_samples,
@@ -897,6 +899,8 @@ namespace osc
     launchParams.pbr_pt_use_disney_sampling = use_disney_sampling ? 1 : 0;
     launchParams.pbr_pt_use_nee = use_nee ? 1 : 0;
     launchParams.pbr_pt_use_mis = use_mis ? 1 : 0;
+    launchParams.pbr_pt_exclude_shadow_source = exclude_shadow_source ? 1 : 0;
+    launchParams.pbr_pt_exclude_shadow_target = exclude_shadow_target ? 1 : 0;
     launchParams.pbr_pt_use_russian_roulette = use_russian_roulette ? 1 : 0;
     launchParams.pbr_pt_rr_start_bounce = rr_start_bounce;
     launchParams.pbr_pt_light_samples = light_samples;

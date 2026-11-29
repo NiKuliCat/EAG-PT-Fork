@@ -121,6 +121,8 @@ namespace osc
             bool use_disney_sampling,
             bool use_nee,
             bool use_mis,
+            bool exclude_shadow_source,
+            bool exclude_shadow_target,
             bool use_russian_roulette,
             int rr_start_bounce,
             int light_samples,

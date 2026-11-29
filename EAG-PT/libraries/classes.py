@@ -2566,6 +2566,15 @@ class EmissionAwareGaussians:
         record_denoised_gamma_lpipss: list[float] = []
         record_denoised_linear_flips: list[float] = []
         record_decomposition_errors: list[float] = []
+        record_frame_ids: list[str] = []
+        record_noisy_gamma_psnrs: list[float] = []
+        record_shadow_means: list[float] = []
+        record_shadow_mins: list[float] = []
+        record_shadow_maxs: list[float] = []
+        record_direct_means: list[float] = []
+        record_direct_maxs: list[float] = []
+        record_indirect_means: list[float] = []
+        record_indirect_maxs: list[float] = []
 
         for i_camera, camera in enumerate(cameras):
             # if i_camera in [26, 23, 33, 15, 27]: # [my-box]
@@ -2607,6 +2616,10 @@ class EmissionAwareGaussians:
                     and tracer_config.PBR_PT_USE_DISNEY_SAMPLING,
                     tracer_config.PBR_ENABLED and tracer_config.PBR_PT_USE_NEE,
                     tracer_config.PBR_ENABLED and tracer_config.PBR_PT_USE_MIS,
+                    tracer_config.PBR_ENABLED
+                    and tracer_config.PBR_PT_EXCLUDE_SHADOW_SOURCE,
+                    tracer_config.PBR_ENABLED
+                    and tracer_config.PBR_PT_EXCLUDE_SHADOW_TARGET,
                     tracer_config.PBR_ENABLED
                     and tracer_config.PBR_PT_USE_RUSSIAN_ROULETTE,
                     tracer_config.PBR_PT_RR_START_BOUNCE,
@@ -2671,6 +2684,15 @@ class EmissionAwareGaussians:
             if image_shadow.min().item() < 0.0 or image_shadow.max().item() > 1.0:
                 raise RuntimeError(f"P4 shadow is outside [0, 1] for {frame_id}.")
 
+            record_frame_ids.append(frame_id)
+            record_shadow_means.append(image_shadow.mean().item())
+            record_shadow_mins.append(image_shadow.min().item())
+            record_shadow_maxs.append(image_shadow.max().item())
+            record_direct_means.append(image_direct.mean().item())
+            record_direct_maxs.append(image_direct.max().item())
+            record_indirect_means.append(image_indirect.mean().item())
+            record_indirect_maxs.append(image_indirect.max().item())
+
             decomposition_error = (
                 image_averaged_noisy - image_direct - image_indirect - image_emission
             ).abs().max().item()
@@ -2732,6 +2754,9 @@ class EmissionAwareGaussians:
                     UTILITIES_COLOUR.LinearToSrgb(gt_image_linear).clip(
                         min=0.0, max=1.0
                     ),
+                )
+                record_noisy_gamma_psnrs.append(
+                    psnr_gamma_rendered_noisy.item()
                 )
                 UTILITIES_IO.SaveExrImage(
                     image_averaged_noisy,
@@ -2813,6 +2838,9 @@ class EmissionAwareGaussians:
         with open(record_file_path, "w") as f:
             f.write(f"avg_duration = {sum(record_durations)/len(record_durations)}\n")
             f.write(
+                f"avg_noisy_gamma_psnrs = {sum(record_noisy_gamma_psnrs)/len(record_noisy_gamma_psnrs)}\n"
+            )
+            f.write(
                 f"avg_denoised_gamma_psnrs = {sum(record_denoised_gamma_psnrs)/len(record_denoised_gamma_psnrs)}\n"
             )
 
@@ -2826,17 +2854,32 @@ class EmissionAwareGaussians:
             f.write(f"\n")
 
             f.write(f"durations = {record_durations}\n")
+            f.write(f"frame_ids = {record_frame_ids}\n")
+            f.write(f"noisy_gamma_psnrs = {record_noisy_gamma_psnrs}\n")
             f.write(f"denoised_gamma_psnrs = {record_denoised_gamma_psnrs}\n")
 
             f.write(f"denoised_gamma_lpipss = {record_denoised_gamma_lpipss}\n")
             f.write(f"denoised_linear_flips = {record_denoised_linear_flips}\n")
             f.write(f"decomposition_errors = {record_decomposition_errors}\n")
+            f.write(f"shadow_means = {record_shadow_means}\n")
+            f.write(f"shadow_mins = {record_shadow_mins}\n")
+            f.write(f"shadow_maxs = {record_shadow_maxs}\n")
+            f.write(f"direct_means = {record_direct_means}\n")
+            f.write(f"direct_maxs = {record_direct_maxs}\n")
+            f.write(f"indirect_means = {record_indirect_means}\n")
+            f.write(f"indirect_maxs = {record_indirect_maxs}\n")
             f.write(f"emissive_surfels_count = {emitter_ids.numel()}\n")
             f.write(
                 f"pbr_pt_use_disney_sampling = {tracer_config.PBR_PT_USE_DISNEY_SAMPLING}\n"
             )
             f.write(f"pbr_pt_use_nee = {tracer_config.PBR_PT_USE_NEE}\n")
             f.write(f"pbr_pt_use_mis = {tracer_config.PBR_PT_USE_MIS}\n")
+            f.write(
+                f"pbr_pt_exclude_shadow_source = {tracer_config.PBR_PT_EXCLUDE_SHADOW_SOURCE}\n"
+            )
+            f.write(
+                f"pbr_pt_exclude_shadow_target = {tracer_config.PBR_PT_EXCLUDE_SHADOW_TARGET}\n"
+            )
             f.write(
                 f"pbr_pt_use_russian_roulette = {tracer_config.PBR_PT_USE_RUSSIAN_ROULETTE}\n"
             )

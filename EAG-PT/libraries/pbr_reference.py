@@ -162,3 +162,16 @@ def sample_cdf(cdf: Sequence[float], sample: float) -> int:
     if not cdf:
         raise ValueError("Cannot sample an empty emitter CDF")
     return min(bisect.bisect_left(cdf, min(max(sample, 0.0), 1.0)), len(cdf) - 1)
+
+
+def shadow_transmittance(
+    intersections: Sequence[tuple[int, float]],
+    source_surfel_id: int = -1,
+    target_surfel_id: int = -1,
+) -> float:
+    transmittance = 1.0
+    for surfel_id, eta in intersections:
+        if surfel_id in (source_surfel_id, target_surfel_id):
+            continue
+        transmittance *= 1.0 - min(max(float(eta), 0.0), 1.0)
+    return min(max(transmittance, 0.0), 1.0)

@@ -583,6 +583,7 @@ namespace osc
 
     __device__ float trace_shadow_transmittance(
         const float3 &ray_origin, const float3 &ray_direction, float maximum_distance,
+        int source_surfel_id, int target_surfel_id,
         PerRayData &per_ray_data, uint32_t &payload_u0, uint32_t &payload_u1)
     {
         if (maximum_distance <= MINIMAL_DISTANCE_TO_AVOID_SELF_INTERSECTION)
@@ -608,6 +609,8 @@ namespace osc
                     break;
                 }
                 const int id = per_ray_data.buffer[i].surfel_id;
+                if (id == source_surfel_id || id == target_surfel_id)
+                    continue;
                 const float2 uv = per_ray_data.buffer[i].surfel_uv;
                 const float eta = fminf(fmaxf(
                     optixLaunchParams.surfels_opacities[id] *
@@ -630,8 +633,9 @@ namespace osc
     __device__ bool sample_emitter(
         const float3 &surface_position, curandState &curand_state,
         float3 &wi, float3 &emitted_radiance, float &distance,
-        float &solid_angle_pdf)
+        float &solid_angle_pdf, int &sampled_surfel_id)
     {
+        sampled_surfel_id = -1;
         if (optixLaunchParams.emissive_surfels_count <= 0)
             return false;
         const float cdf_sample = fminf(curand_uniform(&curand_state), 0.99999994f);
@@ -647,6 +651,7 @@ namespace osc
         }
         const int emitter_index = low;
         const int surfel_id = optixLaunchParams.emissive_surfels_ids[emitter_index];
+        sampled_surfel_id = surfel_id;
         const float selection_pdf = optixLaunchParams.emissive_surfels_proportions_pdfs[emitter_index];
 
         const float radial_sample = fminf(curand_uniform(&curand_state), 0.99999994f);
@@ -928,6 +933,7 @@ namespace osc
                 float roughness = camera_Roughness;
                 float metallic = camera_Metallic;
                 float3 throughput = make_float3(1.0f);
+                int source_surfel_id = camera_dominant_id;
 
                 for (int bounce = 0; bounce < optixLaunchParams.BOUNCE_LIMIT; ++bounce)
                 {
@@ -937,16 +943,23 @@ namespace osc
                         {
                             float3 light_direction, emitted;
                             float light_distance, light_pdf;
+                            int target_surfel_id = -1;
                             float visibility = 0.0f;
                             if (sample_emitter(
                                     surface_position, curand_state, light_direction, emitted,
-                                    light_distance, light_pdf))
+                                    light_distance, light_pdf, target_surfel_id))
                             {
                                 const float NoL = fmaxf(dot(normal, light_direction), 0.0f);
                                 if (NoL > 0.0f)
                                 {
                                     visibility = trace_shadow_transmittance(
                                         surface_position, light_direction, light_distance,
+                                        optixLaunchParams.pbr_pt_exclude_shadow_source
+                                            ? source_surfel_id
+                                            : -1,
+                                        optixLaunchParams.pbr_pt_exclude_shadow_target
+                                            ? target_surfel_id
+                                            : -1,
                                         per_ray_data, per_ray_data_u0, per_ray_data_u1);
                                     const float3 brdf = eval_disney_brdf(
                                         normal, light_direction, outgoing,
@@ -1030,6 +1043,7 @@ namespace osc
                                                        ? dominant_distance
                                                        : distance / fmaxf(alpha, 1.0e-6f);
                     surface_position += surface_distance * incident;
+                    source_surfel_id = dominant_id;
                     outgoing = -incident;
                     normal = normalize(hit_normal);
                     basecolor = hit_basecolor;

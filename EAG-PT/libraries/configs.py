@@ -71,6 +71,8 @@ class TracerConfig(BaseConfig):
         self.PBR_PT_USE_DISNEY_SAMPLING: bool = True
         self.PBR_PT_USE_NEE: bool = True
         self.PBR_PT_USE_MIS: bool = True
+        self.PBR_PT_EXCLUDE_SHADOW_SOURCE: bool = True
+        self.PBR_PT_EXCLUDE_SHADOW_TARGET: bool = True
         self.PBR_PT_USE_RUSSIAN_ROULETTE: bool = True
         self.PBR_PT_RR_START_BOUNCE: int = 3
         self.PBR_PT_LIGHT_SAMPLES: int = 1

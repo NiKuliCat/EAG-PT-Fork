@@ -14,6 +14,7 @@ from libraries.pbr_reference import (  # noqa: E402
     eval_disney_brdf,
     ggx_reflection_pdf,
     power_heuristic,
+    shadow_transmittance,
 )
 
 
@@ -101,6 +102,19 @@ class PbrReferenceTests(unittest.TestCase):
         self.assertTrue(all(a <= b for a, b in zip(cdf, cdf[1:])))
         self.assertEqual(cdf[-1], 1.0)
         self.assertEqual(build_emitter_cdf([0.0, -1.0]), ([], []))
+
+    def test_shadow_endpoint_exclusion_preserves_other_occluders(self):
+        intersections = [(10, 0.2), (20, 0.3), (30, 0.4)]
+        self.assertAlmostEqual(shadow_transmittance(intersections), 0.336)
+        self.assertAlmostEqual(
+            shadow_transmittance(intersections, source_surfel_id=10), 0.42
+        )
+        self.assertAlmostEqual(
+            shadow_transmittance(
+                intersections, source_surfel_id=10, target_surfel_id=30
+            ),
+            0.7,
+        )
 
 
 if __name__ == "__main__":

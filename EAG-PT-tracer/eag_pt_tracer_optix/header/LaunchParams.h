@@ -21,6 +21,8 @@ namespace osc
         int pbr_pt_use_disney_sampling;
         int pbr_pt_use_nee;
         int pbr_pt_use_mis;
+        int pbr_pt_exclude_shadow_source;
+        int pbr_pt_exclude_shadow_target;
         int pbr_pt_use_russian_roulette;
         int pbr_pt_rr_start_bounce;
         int pbr_pt_light_samples;

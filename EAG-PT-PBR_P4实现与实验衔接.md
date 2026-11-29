@@ -8,10 +8,11 @@
 
 ```text
 功能基线：2ec8b45
-当前 HEAD：bfde8f5
+修复前代码 HEAD：b11b468
 ```
 
-`bfde8f5` 是对实验性提交 `0966990` 的显式回退，代码功能等价于 `2ec8b45`。
+`b11b468` 只增加诊断文档；其中的代码仍是 `bfde8f5` 对实验性提交
+`0966990` 的显式回退，功能等价于 `2ec8b45`。
 
 已完成：
 
@@ -93,7 +94,9 @@ PY
 
 ## 分级验证
 
-以下命令均从 `EAG-PT/` 目录执行。参数依次为：dataset、PLY、SPP、bounce、场景编号、输出名。
+以下命令均从 `EAG-PT/` 目录执行。参数依次为：dataset、PLY、SPP、bounce、
+场景编号、输出名、排除 source、排除 target、启用 RR。后三项默认分别为
+`true true false`。
 
 ### 1 SPP / 1 bounce
 
@@ -157,15 +160,101 @@ bash _scripts/pbr-p4-validation.sh \
   1024 7 0 pbr-p4-final
 ```
 
-## 下一次实现任务
+## Source/target Gaussian 排除修复
 
-在 `bfde8f5`/`2ec8b45` 基线上继续，不重新训练材质：
+本轮在修复前代码基线上增加两个运行时开关，默认均开启：
 
-1. 保持 shadow ray 的全局 epsilon 不变，增加 source Gaussian 排除，避免从当前表面发出的阴影射线立即自遮挡。
-2. 对被采样的 target emitter 增加 target surfel 排除，不能用统一的大端点 margin 代替。
-3. 在 shadow payload 中传递 source/target id，或在 any-hit 阶段按 ray-local 排除这两个 id；必须保留其他 Gaussian 的 transmittance。
-4. 重新核对 emitter `Le`、Gaussian opacity、截断 Gaussian area PDF 的乘法关系，确保 NEE 只包含一次发光权重。
-5. 对 BSDF 命中 emitter：当前 `trace_forth_with_material` 聚合多个 Gaussian，但 MIS 使用 dominant surfel 的单一 PDF。应改为与实际命中/聚合语义一致的 light PDF，或在验证阶段暂时关闭该 MIS 分支做对照。
+```text
+PBR_PT_EXCLUDE_SHADOW_SOURCE=true
+PBR_PT_EXCLUDE_SHADOW_TARGET=true
+```
+
+- source ID 使用当前聚合表面的 dominant surfel；首跳来自 camera hit，后续随
+  BSDF bounce 更新；
+- target ID 使用本次 emitter sampling 返回的准确 surfel；
+- 两个 ID 只在 shadow transmittance 累积阶段按 ray-local 方式跳过；
+- 其他 Gaussian 仍按原 opacity 和 Gaussian 权重累计透射率；
+- shadow ray 的 `tmin/tmax` 和全局 `1e-5` epsilon 保持不变，不恢复 `0966990`
+  的大端点 margin。
+
+`_records.py` 新增逐相机 noisy PSNR、shadow mean/min/max、direct mean/max、
+indirect mean/max、frame ID 和两个排除开关，便于先诊断可见性和能量，再比较
+最终图像指标。
+
+### 固定三组消融
+
+三组均固定 `16 SPP / 7 bounce / NEE on / MIS on / RR off`，使用同一 commit
+和同一 tracer 构建：
+
+```bash
+# A0：不排除端点
+bash _scripts/pbr-p4-validation.sh \
+  data/dataset-kitchen \
+  _output/pbr-stage2-full/optimized-2d-gaussians_pbr_arm.ply \
+  16 7 0 pbr-p4-shadow-a0-baseline false false false
+
+# A1：仅排除 source
+bash _scripts/pbr-p4-validation.sh \
+  data/dataset-kitchen \
+  _output/pbr-stage2-full/optimized-2d-gaussians_pbr_arm.ply \
+  16 7 0 pbr-p4-shadow-a1-source true false false
+
+# A2：排除 source 和 target
+bash _scripts/pbr-p4-validation.sh \
+  data/dataset-kitchen \
+  _output/pbr-stage2-full/optimized-2d-gaussians_pbr_arm.ply \
+  16 7 0 pbr-p4-shadow-a2-source-target true true false
+```
+
+正式执行三组消融前，先运行 source+target 的 1 SPP/1 bounce smoke test：
+
+```bash
+bash _scripts/pbr-p4-validation.sh \
+  data/dataset-kitchen \
+  _output/pbr-stage2-full/optimized-2d-gaussians_pbr_arm.ply \
+  1 1 0 pbr-p4-shadow-smoke true true false
+```
+
+先比较 `shadow_means`、`direct_means/direct_maxs` 和 `indirect_maxs`，再比较
+noisy/denoised PSNR、LPIPS 与 FLIP。若 source 或 target 排除没有改变 shadow
+统计，停止扩大实验并检查 ID 传播。
+
+验证脚本会拒绝覆盖同名日志或 `_output` 目录；重跑时必须使用新的输出名。
+
+### 后续门槛
+
+只有 A2 数值稳定且优于 A0，才执行 `64 SPP / 7 bounce`：
+
+```bash
+bash _scripts/pbr-p4-validation.sh \
+  data/dataset-kitchen \
+  _output/pbr-stage2-full/optimized-2d-gaussians_pbr_arm.ply \
+  64 7 0 pbr-p4-shadow-a2-64spp true true false
+```
+
+达到 camera 0 noisy PSNR `>= 16.90 dB`、denoised PSNR `>= 35.7 dB`、单视角
+耗时 `<= 37.5 s` 后，再进入 1024 SPP 最终验证。
+
+Windows 只执行 Python 单元测试、compileall、接口一致性和 diff 检查；
+CUDA/OptiX 编译、smoke test 与上述数值结果均保持“Linux 待验证”。
+
+2026-09-05 Windows 静态验证结果：
+
+```text
+python -m unittest discover -s EAG-PT/tests -v：通过（7 tests）
+python -m compileall EAG-PT：通过
+bash -n EAG-PT/_scripts/pbr-p4-validation.sh：通过
+两个新增布尔参数的 argparse 覆盖测试：通过
+git diff --check：通过
+CUDA/OptiX 编译与数值实验：Linux 待验证
+```
+
+## 后续实现任务
+
+source/target 排除消融完成后，再逐项处理，不能与本轮混合：
+
+1. 重新核对 emitter `Le`、Gaussian opacity、截断 Gaussian area PDF 的乘法关系，确保 NEE 只包含一次发光权重。
+2. 对 BSDF 命中 emitter：当前 `trace_forth_with_material` 聚合多个 Gaussian，但 MIS 使用 dominant surfel 的单一 PDF。应改为与实际命中/聚合语义一致的 light PDF，或在验证阶段暂时关闭该 MIS 分支做对照。
 
 每次只改一个因素，固定执行：
 
