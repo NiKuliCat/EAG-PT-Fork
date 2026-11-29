@@ -222,6 +222,19 @@ namespace osc
 
                 // [accumulate end]
 
+                // The no-bounce diagnostic binds slots only for selected camera pixels.
+                // Keep repeated any-hit callbacks visible, matching production GAS behavior.
+                if (optixLaunchParams.primary_record_slots != nullptr && Hitcount < optixLaunchParams.primary_record_stride)
+                {
+                    const uint3 pixel = optixGetLaunchIndex();
+                    const int slot = optixLaunchParams.primary_record_slots[pixel.y * optixLaunchParams.WIDTH + pixel.x];
+                    if (slot >= 0)
+                    {
+                        const int record = slot * optixLaunchParams.primary_record_stride + Hitcount;
+                        optixLaunchParams.primary_record_ids[record] = surfel_id;
+                        optixLaunchParams.primary_record_distances[record] = ray_distance;
+                    }
+                }
                 Hitcount++;
                 if (Hitcount >= MAXIMAL_HITCOUNT_ALONG_THE_RAY)
                     break;

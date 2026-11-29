@@ -438,6 +438,14 @@ namespace osc
     launchParams.window_guard = guard;
   }
 
+  void SampleRenderer::setPrimaryHitRecorder(uintptr_t slots, uintptr_t ids, uintptr_t distances, int stride)
+  {
+    launchParams.primary_record_slots = reinterpret_cast<const int *>(slots);
+    launchParams.primary_record_ids = reinterpret_cast<int *>(ids);
+    launchParams.primary_record_distances = reinterpret_cast<float *>(distances);
+    launchParams.primary_record_stride = stride;
+  }
+
   SampleRenderer::~SampleRenderer()
   {
     std::cout << "#osc: called ~SampleRenderer() ..." << std::endl;

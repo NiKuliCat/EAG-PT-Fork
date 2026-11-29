@@ -98,6 +98,29 @@ def sample_region(mask, count, seed):
     return np.unravel_index(indices, mask.shape)
 
 
+def record_native(camera, tracer, model, pixels):
+    import torch
+    from libraries.classes import Differentiable_EAG_OptiX_nobounce
+
+    stride = 2333  # MAXIMAL_HITCOUNT_ALONG_THE_RAY
+    device = model.positions.device
+    slots = np.full((camera.image_height, camera.image_width), -1, dtype=np.int32)
+    for i, (y, x) in enumerate(pixels):
+        slots[y, x] = i
+    slot_buffer = torch.as_tensor(slots, device=device)
+    ids = torch.full((len(pixels), stride), -1, dtype=torch.int32, device=device)
+    distances = torch.zeros_like(ids, dtype=torch.float32)
+    torch.cuda.synchronize()
+    tracer.setPrimaryHitRecorder(slot_buffer.data_ptr(), ids.data_ptr(), distances.data_ptr(), stride)
+    try:
+        res, _ = Differentiable_EAG_OptiX_nobounce(camera, tracer, model)
+        torch.cuda.synchronize()
+    finally:
+        tracer.setPrimaryHitRecorder(0, 0, 0, 0)
+    ids, distances = native(ids), native(distances)
+    return res, {pixel: (idx[idx >= 0], t[idx >= 0]) for pixel, idx, t in zip(pixels, ids, distances)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True)
@@ -112,7 +135,7 @@ def main():
     args = parser.parse_args()
     import torch
     import eag_pt_tracer_optix as optix
-    from libraries.classes import Differentiable_EAG_OptiX_nobounce, EAGNvsDataset, EmissionAwareGaussians
+    from libraries.classes import EAGNvsDataset, EmissionAwareGaussians
     from libraries.configs import TracerConfig
     from libraries.kitchen_relighting import relight_kitchen
     from libraries.utilities import setup_torch_and_random
@@ -159,12 +182,22 @@ def main():
                    map_channels=["coverage", "mean_ray_distance", "candidate_weight", "behind_center_weight",
                                  "center_within_2cm_weight", "emissivity_weight"], frames={})
     all_errors = []
+    repeated_rays = 0
+    extra_occurrences = 0
+    sequence_matches = 0
+    t_differences = []
     all_ids = {}
     with (args.output / "primary-hits.jsonl").open("x", encoding="utf-8") as log, torch.no_grad():
         for camera in cams:
             name = camera.name
             emit, depth = load_aovs(inputs, args.dataset, name)
-            res, _ = Differentiable_EAG_OptiX_nobounce(camera, tracer, model)
+            samples = {}
+            for j, (key, mask) in enumerate(regions(emit, depth).items()):
+                if mask.any():
+                    sy, sx = sample_region(mask, args.samples_per_region, int(name.split("-")[0]) * 10 + j)
+                    samples[key] = (mask, list(zip(sy.tolist(), sx.tolist())))
+            pixels = [p for _, pts in samples.values() for p in pts]
+            res, captured = record_native(camera, tracer, model, pixels)
             h, w = emit.shape
             maps = np.concatenate([native(res.buffer_alphas), native(res.buffer_distances),
                                    native(res.buffer_albedos), native(res.buffer_emissives)], axis=1).reshape(h, w, 6)
@@ -174,17 +207,27 @@ def main():
             dirs = native(rays.directions).reshape(h, w, 3)
             quads.at_origin(origin)
             results = {}
-            for region_id, (name_region, mask) in enumerate(regions(emit, depth).items()):
-                if not mask.any():
-                    continue
+            for name_region, (mask, pixels) in samples.items():
                 mean_maps = maps[mask].mean(axis=0, dtype=np.float64)
                 ri = dict(pixels=int(mask.sum()), native_mean=dict(zip(summary["map_channels"], mean_maps.tolist())))
                 counts = Counter()
                 errors = []
-                y_list, x_list = sample_region(mask, args.samples_per_region, int(name.split("-")[0]) * 10 + region_id)
-                for y, x in zip(y_list, x_list):
+                for y, x in pixels:
                     d = dirs[y, x]
-                    hits = composite(quads.intersect(d), opacity)
+                    intersections = quads.intersect(d)
+                    accepted_ids, accepted_distances = captured[(y, x)]
+                    multiplicity = Counter(accepted_ids.tolist())
+                    extra = len(accepted_ids) - len(multiplicity)
+                    repeated_rays += int(extra > 0)
+                    extra_occurrences += extra
+                    repeat = [max(1, multiplicity[int(hit[1])]) for hit in intersections]
+                    # OptiX can split a primitive across BVH nodes and report it multiple times.
+                    # Use only its multiplicity here. Recompute distance, UV, order and weights from triangles.
+                    hits = composite(np.repeat(intersections, np.array(repeat, dtype=int), axis=0), opacity)
+                    same_order = [h[0] for h in hits] == accepted_ids.tolist()
+                    sequence_matches += int(same_order)
+                    if same_order and hits:
+                        t_differences.extend(np.abs(np.array([h[1] for h in hits]) - accepted_distances))
                     sparse = []
                     replay = np.zeros(6)
                     for i, dist, trans, alpha, weight in hits:
@@ -202,6 +245,8 @@ def main():
                     errors.append(error)
                     log.write(json.dumps(dict(frame=name, region=name_region, row=int(y), column=int(x),
                               original_camera_z=float(depth[y, x]), native=maps[y, x].tolist(), replay=replay.tolist(),
+                              optix_hit_ids=accepted_ids.tolist(), optix_hit_distances=accepted_distances.tolist(),
+                              matches_native_id_order=same_order, extra_native_occurrences=extra,
                               hits=sparse), allow_nan=False) + "\n")
                 errors = np.stack(errors)
                 all_errors.extend(errors)
@@ -222,6 +267,10 @@ def main():
     ok = (errors[:, 1] < .005) & (np.delete(errors, 1, axis=1).max(axis=1) < .002)
     summary["sparse_native_validation"] = dict(rays=len(ok), passing=int(ok.sum()), fraction=float(ok.mean()),
                                                distance_tolerance=.005, weight_tolerance=.002,
+                                               native_multiplicity_rays=repeated_rays,
+                                               extra_native_occurrences=extra_occurrences,
+                                               matched_independent_order=sequence_matches,
+                                               per_hit_t_q95=float(np.quantile(t_differences, .95)) if t_differences else None,
                                                q95_abs_error=np.quantile(errors, .95, axis=0).tolist())
     top = sorted(all_ids.items(), key=lambda p: sum(p[1].values()), reverse=True)[:64]
     summary["window_core_top_ids"] = [

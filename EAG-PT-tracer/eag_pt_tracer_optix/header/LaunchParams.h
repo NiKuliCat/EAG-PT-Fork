@@ -30,6 +30,10 @@ namespace osc
         float pbr_pt_shadow_tmin;
         int window_clip_source_count;
         float window_plane_y, window_x_min, window_x_max, window_z_min, window_z_max, window_guard;
+        const int *primary_record_slots;
+        int *primary_record_ids;
+        float *primary_record_distances;
+        int primary_record_stride;
 
         // [input - surfels]
 
