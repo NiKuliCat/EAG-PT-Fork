@@ -330,13 +330,16 @@ def select_frame_cameras(cameras, frame_ids):
     return [selected[key] for key in frame_ids]
 
 
-def singlebounce_rgb_errors(camera, renderer, surfels, spp):
+def singlebounce_rgb_errors(camera, renderer, surfels, spp, cache_gain=None):
     """Return PQ and linear residual magnitudes on the same GT-defined pixels."""
     if spp < 1:
         raise ValueError("Single-bounce SPP must be positive.")
     pixels, _ = Differentiable_EAG_OptiX_singlebounce(
         camera, spp, renderer, surfels, fixed_proposal=True
     )
+    if cache_gain is not None:
+        from libraries.pbr_cache_calibration import calibrated_radiance
+        pixels = calibrated_radiance(camera, renderer, surfels, pixels, cache_gain)
     prediction = pixels.T.reshape(3, camera.image_height, camera.image_width)
     target = camera.gt_image_radiance_rgb_linear_premultiplied[:3].to(pixels.device)
     depth = camera.gt_image_depth[0].to(pixels.device)
@@ -696,6 +699,7 @@ class EAGNvsDataset:
     def LoadBlenderTransformsJson(
         tracer_config: TracerConfig,
         transforms_json_path: pathlib.Path,
+        *, frame_names=None,
     ) -> list[EAGCamera]:
         ExLog(f"Loading {transforms_json_path}...")
         cameras: list[EAGCamera] = []
@@ -706,6 +710,11 @@ class EAGNvsDataset:
         # []
 
         frames = contents["frames"]
+        if frame_names is not None:
+            selected = set(frame_names)
+            frames = [f for f in frames if f["file_name"] in selected]
+            if len(frames) != len(selected):
+                raise ValueError("Incomplete or ambiguous camera selection.")
         for i_frame, frame in enumerate(tqdm.tqdm(frames)):
 
             # [skip train set]
@@ -3722,6 +3731,15 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             cameras = select_frame_cameras(cameras, frame_ids)
             camera_rng = random.Random(0)
         gradient_norms = {}
+        sampler = None
+        batch_sources, batch_digests = [], []
+        if stage == 1 and tracer_config.PBR_RAY_BATCH_VIEWS > 1:
+            from libraries.pbr_ray_batch import PbrRayBatchSampler
+            sampler = PbrRayBatchSampler(cameras, tracer_config.PBR_RAY_BATCH_VIEWS)
+        cache_gain = None
+        if stage == 1 and tracer_config.PBR_CACHE_CALIBRATION:
+            from libraries.pbr_cache_calibration import load_cache_gain
+            cache_gain = list(load_cache_gain(tracer_config.PBR_CACHE_CALIBRATION))
         if stage == 1 and tracer_config.PBR_CHECK_RENDER_GRADIENT and not render_weight:
             raise ValueError("Render gradient verification requires positive render weight.")
         neighbor_edges = None
@@ -3757,7 +3775,11 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             torch.cuda.synchronize(device)
         training_start = time.perf_counter()
         for iteration in range(tracer_config.PBR_ITERATIONS):
-            if shuffle_epochs:
+            if sampler is not None:
+                camera = sampler.sample()
+                batch_sources.append(camera.source_frame_names)
+                batch_digests.append(camera.sample_digest)
+            elif shuffle_epochs:
                 index = iteration % len(cameras)
                 if index == 0:
                     epoch = list(cameras)
@@ -3791,7 +3813,9 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                 loss = aov_loss + smooth_weight * smooth_loss
             render_loss = None
             if render_weight:
-                pq, linear = singlebounce_rgb_errors(camera, sample_renderer, materials, tracer_config.PBR_SPP)
+                pq, linear = singlebounce_rgb_errors(
+                    camera, sample_renderer, materials, tracer_config.PBR_SPP, cache_gain
+                )
                 render_loss = (linear if render_space == "linear" else pq).mean()
                 if iteration == 0 and tracer_config.PBR_CHECK_RENDER_GRADIENT:
                     gradients = torch.autograd.grad(
@@ -3833,6 +3857,10 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                 "render_weight": render_weight,
                 "train_frame_ids": tracer_config.PBR_TRAIN_FRAME_IDS,
                 "train_pool": [str(c.name) for c in cameras],
+                "batch_sources": batch_sources,
+                "batch_digests": batch_digests,
+                "ray_batch_views": tracer_config.PBR_RAY_BATCH_VIEWS,
+                "cache_gain": cache_gain,
                 "render_space": render_space,
                 "material_parameterization": material_space,
                 "material_step_bound": bound,

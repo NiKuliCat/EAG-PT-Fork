@@ -70,6 +70,8 @@ class TracerConfig(BaseConfig):
         self.PBR_MATERIAL_PARAMETERIZATION: str = "logits"
         self.PBR_MATERIAL_STEP_BOUND: float = 0.0
         self.PBR_TRAIN_FRAME_IDS: str = ""
+        self.PBR_RAY_BATCH_VIEWS: int = 1
+        self.PBR_CACHE_CALIBRATION: str = ""
         self.PBR_CHECK_RENDER_GRADIENT: bool = False
         self.PBR_LAMBDA_SMOOTH: float = 0.0
 

@@ -17,6 +17,8 @@ lr=0.005
 spp=16
 bound=0
 parameterization=logits
+cache_calibration=""
+batch_views=1
 while (( $# )); do
   case "$1" in
     --phase) phase=$2 ;;
@@ -29,6 +31,8 @@ while (( $# )); do
     --spp) spp=$2 ;;
     --bound) bound=$2 ;;
     --parameterization) parameterization=$2 ;;
+    --cache-calibration) cache_calibration=$2 ;;
+    --batch-views) batch_views=$2 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift 2
@@ -41,8 +45,10 @@ mkdir -p _output
 if [[ $phase == a8 ]]; then
   test -s "$out/heldout.json"
   # A second invocation can use just INITIAL TAG STEPS --phase a8.
-  dataset=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["dataset"])' "$out/experiment.json")
-  relit=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["relit"])' "$out/experiment.json")
+  if [[ -f "$out/experiment.json" ]]; then
+    dataset=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["dataset"])' "$out/experiment.json")
+    relit=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["relit"])' "$out/experiment.json")
+  fi
   exec 9>"$out/.a8.lock"
   flock -n 9
 else
@@ -53,7 +59,9 @@ set -x
 compare=(python -m _scripts.kitchen_render_comparison)
 args=("$out" "$initial" "$steps" --dataset "$dataset" --relit "$relit"
       --train-frames "$train_frames" --space "$space" --weight "$weight" --lr "$lr"
-      --spp "$spp" --bound "$bound" --parameterization "$parameterization")
+      --spp "$spp" --bound "$bound" --parameterization "$parameterization"
+      --batch-views "$batch_views")
+if [[ -n "$cache_calibration" ]]; then args+=(--cache-calibration "$cache_calibration"); fi
 if [[ $phase != a8 ]]; then
   git rev-parse HEAD > "$out/code-commit.txt"
   [[ $(sha256sum "$initial" | cut -d' ' -f1) == b15031264a8a846bd3e34b81f282eb5d298bd39f72c479b266a5c7571546f599 ]]
@@ -69,9 +77,13 @@ if [[ $phase != a8 ]]; then
     lambda=0
     radius=0
     probe=false
+    calibration_args=()
     if [[ $label == render ]]; then
       lambda=$weight
       radius=$bound
+      if [[ -n "$cache_calibration" ]]; then
+        calibration_args+=(--PBR_CACHE_CALIBRATION "$cache_calibration")
+      fi
       if [[ $steps == 1 ]]; then probe=true; fi
     fi
     mkdir "$out/$label"
@@ -81,6 +93,7 @@ if [[ $phase != a8 ]]; then
       --LEARNING_RATE_ALBEDO "$lr" --LEARNING_RATE_ROUGHNESS "$lr" --PBR_LAMBDA_SMOOTH 0 \
       --PBR_LAMBDA_RENDER "$lambda" --PBR_CHECK_RENDER_GRADIENT "$probe" \
       --PBR_RENDER_SPACE "$space" --PBR_MATERIAL_STEP_BOUND "$radius" \
+      --PBR_RAY_BATCH_VIEWS "$batch_views" "${calibration_args[@]}" \
       --PBR_MATERIAL_PARAMETERIZATION "$parameterization" \
       --OUTPUT_FOLDER_SUFFIX "$tag/$label" > "$out/$label/train.log" 2>&1
   done

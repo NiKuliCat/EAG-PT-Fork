@@ -115,7 +115,7 @@ def compare_training(args):
     return summaries
 
 
-def evaluate(args, checkpoints=None, render_spp=0):
+def evaluate(args, checkpoints=None, render_spp=0, cache_gains=None):
     import torch
     import eag_pt_tracer_optix as optix
     from libraries.classes import (
@@ -181,7 +181,8 @@ def evaluate(args, checkpoints=None, render_spp=0):
                     target_base, target_roughness, valid, masks,
                 )
                 if render_spp:
-                    pq, linear = singlebounce_rgb_errors(camera, renderer, gaussians, render_spp)
+                    gain = (cache_gains or {}).get(label)
+                    pq, linear = singlebounce_rgb_errors(camera, renderer, gaussians, render_spp, gain)
                     for name, errors in (("pq_l1", pq), ("linear_rgb_mae", linear)):
                         totals[name] = (errors.sum(dtype=torch.float64).item(), errors.numel())
                 views[camera.name] = summarize(totals)

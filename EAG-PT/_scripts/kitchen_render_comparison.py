@@ -53,11 +53,31 @@ def camera_schedule(dataset, selection, iterations):
 
 
 def prepare(args):
-    _, sequence = camera_schedule(args.dataset, args.train_frames, args.iterations)
+    pool, sequence = camera_schedule(args.dataset, args.train_frames, args.iterations)
+    if not 1 <= args.batch_views <= len(pool):
+        raise ValueError("batch-views must be between 1 and the training pool size.")
+    calibration = None
+    if args.cache_calibration is not None:
+        from libraries.pbr_cache_calibration import load_cache_gain
+
+        gain = list(load_cache_gain(args.cache_calibration))
+        fit = json.loads(args.cache_calibration.read_text())
+        all_train, _ = camera_schedule(args.dataset, "all", 0)
+        if not fit["train_frames"] or not set(fit["train_frames"]).issubset(all_train):
+            raise ValueError("Cache calibration used a camera outside the training split.")
+        if fit["initial_sha256"] != sha256(args.initial) or fit["transforms_sha256"] != sha256(args.dataset / "transforms.json"):
+            raise ValueError("Cache calibration does not match the initial PLY or camera manifest.")
+        calibration = dict(path=str(args.cache_calibration), sha256=sha256(args.cache_calibration),
+                           gain=gain, train_frames=fit["train_frames"])
     relit = match_targets(args.dataset, args.relit)
     paths = [args.initial, args.dataset / "transforms.json", args.relit / "transforms.json",
              Path("_output/Blender-assets-lightball_0-radiant/iter30000-plys/optimized-2d-gaussians.ply")]
-    for frame in sorted(set(sequence) | set(relit)):
+    if calibration is not None:
+        paths.append(args.cache_calibration)
+    training_inputs = set(pool if args.batch_views > 1 else sequence)
+    if calibration:
+        training_inputs.update(calibration["train_frames"])
+    for frame in sorted(training_inputs | set(relit)):
         for directory in ("Image", "Depth", "Normal", "Emit", "BaseColor", "Roughness", "Metallic"):
             paths.append(args.dataset / directory / (frame + ".exr"))
     paths.extend(relit.values())
@@ -69,6 +89,7 @@ def prepare(args):
         "iterations": args.iterations, "train_frames": args.train_frames,
         "weight": args.weight, "lr": args.lr, "spp": args.spp,
         "bound": args.bound, "space": args.space, "parameterization": args.parameterization,
+        "batch_views": args.batch_views, "cache_calibration": calibration,
     })
 
 
@@ -77,14 +98,26 @@ def check_checkpoints(args):
 
     source = PlyData.read(args.initial)["vertex"].data
     pool, expected = camera_schedule(args.dataset, args.train_frames, args.iterations)
+    manifest = args.output / "experiment.json"
+    calibration = json.loads(manifest.read_text()).get("cache_calibration") if manifest.exists() else None
     frozen = [k for k in source.dtype.names if not (k.startswith("albedos_") or k == "roughnesses")]
     results = {}
     for label in LABELS:
         folder = args.output / label
         path = folder / PLY
         training = json.loads((folder / "pbr-training.json").read_text())
-        if training["camera_sequence"] != expected or len(training["loss_samples"]) != len(expected):
+        if len(training["loss_samples"]) != args.iterations or len(training["camera_sequence"]) != args.iterations:
             raise ValueError(f"Incomplete or unpaired training sequence in {folder}")
+        if args.batch_views == 1:
+            if training["camera_sequence"] != expected:
+                raise ValueError(f"Unexpected training camera sequence in {folder}")
+        else:
+            validate_batch(training, pool, args.batch_views, args.iterations)
+            if label == "render":
+                control = results["aov"]["training"]
+                for key in ("camera_sequence", "batch_sources", "batch_digests"):
+                    if training[key] != control[key]:
+                        raise ValueError(f"Ray batches are not paired: {key}")
         weight = 0.0 if label == "aov" else args.weight
         required = {"render_weight": weight, "roughness_smooth_weight": 0.0,
                     "render_spp": args.spp if weight else 0, "iterations": args.iterations}
@@ -92,6 +125,10 @@ def check_checkpoints(args):
             required.update(train_pool=pool, train_frame_ids=args.train_frames,
                             render_space=args.space, material_parameterization=args.parameterization,
                             material_step_bound=args.bound if weight else 0.0)
+        if "ray_batch_views" in training or args.batch_views > 1:
+            required["ray_batch_views"] = args.batch_views
+        if "cache_gain" in training or calibration:
+            required["cache_gain"] = calibration["gain"] if calibration and label == "render" else None
         for key, value in required.items():
             if training[key] != value:
                 raise ValueError(f"Unexpected {key} in {folder}")
@@ -108,6 +145,24 @@ def check_checkpoints(args):
                 raise ValueError(f"Nonfinite {k} in {path}")
         results[label] = dict(training=training, sha256=sha256(path), frozen_max_abs_delta=max_delta)
     return results
+
+
+def validate_batch(training, pool, views, steps):
+    sources = training["batch_sources"]
+    digests = training["batch_digests"]
+    if len(sources) != steps or len(digests) != steps:
+        raise ValueError("Incomplete ray batch metadata.")
+    pool_set = set(pool)
+    visited = set()
+    for names, digest in zip(sources, digests):
+        unique = set(names)
+        if len(names) != views or len(unique) != views or not unique.issubset(pool_set):
+            raise ValueError("Ray batch contains duplicate or non-training cameras.")
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("Invalid ray batch SHA-256 digest.")
+        visited.update(unique)
+    if len(visited) != min(steps * views, len(pool)):
+        raise ValueError("Scheduled ray batches did not cover the expected training cameras.")
 
 
 def match_targets(dataset, target_root):
@@ -184,6 +239,8 @@ def main():
     p.add_argument("--spp", type=int, default=16)
     p.add_argument("--bound", type=float, default=0.0)
     p.add_argument("--parameterization", choices=["logits", "physical"], default="logits")
+    p.add_argument("--cache-calibration", type=Path)
+    p.add_argument("--batch-views", type=int, default=1)
     args = p.parse_args()
     args.frames = FRAMES
     if args.action == "prepare":
@@ -193,10 +250,20 @@ def main():
     elif args.action == "evaluate":
         evaluator = importlib.import_module("_scripts.evaluate-pbr-stage1")
         checkpoints = [("initial", args.initial)] + [(k, args.output / k / PLY) for k in LABELS]
-        heldout = evaluator.evaluate(args, checkpoints, render_spp=64)
+        manifest = args.output / "experiment.json"
+        calibration = json.loads(manifest.read_text()).get("cache_calibration") if manifest.exists() else None
+        if calibration:
+            checkpoints.extend([("raw_render", args.output / "render" / PLY),
+                                ("cache_only", args.output / "aov" / PLY)])
+            gains = {k: calibration["gain"] for k in ("render", "cache_only")}
+            heldout = evaluator.evaluate(args, checkpoints, render_spp=64, cache_gains=gains)
+        else:
+            heldout = evaluator.evaluate(args, checkpoints, render_spp=64)
+        heldout["cache_calibration"] = calibration
         save(args.output / "heldout.json", heldout)
         changes, passed = material_and_render_gates(heldout["metrics"])
-        save(args.output / "screen.json", dict(relative_change_percent=changes, passed=passed,
+        save(args.output / "screen.json", dict(**attribution(heldout["metrics"]),
+                                               relative_change_percent=changes, passed=passed,
                                                promote_to_a8=all(passed.values())))
     else:
         a8 = score_a8(args)
@@ -204,15 +271,27 @@ def main():
         changes, passed = material_and_render_gates(heldout)
         delta_db = a8["render"]["100"]["mean"]["denoised_psnr"] - a8["aov"]["100"]["mean"]["denoised_psnr"]
         passed["relit_denoised_psnr"] = delta_db >= -0.2
-        save(args.output / "scores.json", dict(a8=a8, relative_change_percent=changes,
+        save(args.output / "scores.json", dict(**attribution(heldout), a8=a8, relative_change_percent=changes,
              relit_denoised_psnr_delta_db=delta_db, passed=passed, promote=all(passed.values())))
 
 
-def material_and_render_gates(metrics):
+def attribution(metrics):
+    if "raw_render" not in metrics:
+        return {"scope": "material_only"}
+    if "cache_only" not in metrics:
+        raise ValueError("Missing cache-only ablation.")
+    ablations = {}
+    for label in ("raw_render", "cache_only"):
+        changes, passed = material_and_render_gates(metrics, treatment_label=label)
+        ablations[label] = {"relative_change_percent": changes, "passed": passed}
+    return {"scope": "extended_cache_calibration", "ablations": ablations}
+
+
+def material_and_render_gates(metrics, treatment_label="render"):
     changes, passed = {}, {}
     for metric, limit in (("linear_rgb_mae", -1), ("basecolor_linear_mae", 2),
                           ("roughness_mae", 2), ("roughness_boundary_mae", 5)):
-        control, treatment = [metrics[k]["aggregate"][metric]["mae"] for k in LABELS]
+        control, treatment = [metrics[k]["aggregate"][metric]["mae"] for k in ("aov", treatment_label)]
         changes[metric] = (treatment / control - 1) * 100
         passed[metric] = changes[metric] <= limit
     return changes, passed
