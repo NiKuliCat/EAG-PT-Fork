@@ -145,7 +145,25 @@ def error_metrics(pred, ref, masks):
             "luma_bias": mean(ydiff[mask]), "gt_luma": mean((ref[mask] @ LUMA)),
             "l1_share": float(vals.sum(dtype=np.float64) / total) if total and vals.size else None,
         }
+        if key.startswith("window_") or key == "removed_emitter":
+            item = stats[key]
+            item["frame_pixel_share"] = vals.size / pixel.size
+            item["pred_luma"] = item["gt_luma"] + item["luma_bias"] if vals.size else None
     return stats
+
+
+def removed_window_regions(original, relit, removed):
+    # Require a 2-pixel margin from the edge of the full-strength window (16.032).
+    solid = removed & (original["emit"] >= 0.99 * 16.032)
+    patches = np.lib.stride_tricks.sliding_window_view(np.pad(solid, 2), (5, 5))
+    core = patches.all(axis=(-2, -1))
+    surface = hit(relit["depth"])
+    masks = {f"window_{destination}_{part}": removed & depth_mask & panel_mask
+             for destination, depth_mask in (("background", ~surface), ("surface", surface))
+             for part, panel_mask in (("core", core), ("transition", ~core))}
+    masks["window_background_core_black"] = masks["window_background_core"] & (
+        np.max(np.abs(relit["rgb"]), axis=-1) <= 1.e-4)
+    return masks
 
 
 def cross_source(a, b):
@@ -263,6 +281,8 @@ def main():
             output = {}
             for ref, (original, relit, threshold) in refpairs.items():
                 masks = regions(original, relit, custom, rough, metal, threshold)
+                if ref == "paired":
+                    masks.update(removed_window_regions(original, relit, masks["removed_emitter"]))
                 output[ref] = analyze_pair(original, relit, a, b, masks)
                 output[ref]["emitter_body"] = emitter_body(b, relit, masks["relit_emitter"])
                 if low is not None:
@@ -289,10 +309,17 @@ def main():
                     for metric in ("mae", "luma_bias", "gt_luma"):
                         weighted = sum((r[key][metric] or 0) * r[key]["pixels"] for r in frame_regions)
                         agg[key][metric] = weighted / total if total else None
+                    if key.startswith("window_") or key == "removed_emitter":
+                        full_pixels = sum(r["full"]["pixels"] for r in frame_regions)
+                        full_l1 = sum(r["full"]["mae"] * r["full"]["pixels"] for r in frame_regions)
+                        agg[key]["frame_pixel_share"] = total / full_pixels
+                        agg[key]["l1_share"] = (agg[key]["mae"] or 0) * total / full_l1 if full_l1 else None
+                        agg[key]["pred_luma"] = agg[key]["gt_luma"] + agg[key]["luma_bias"] if total else None
                 aggregate[ref][mode][scene] = agg
     save(args.output, {"heldout": FRAMES, "additional_emitter_view": 128 if args.ball_original else None,
          "units": "linear RGB, unclipped; MAE is mean of absolute RGB channels. Response is relit minus original.",
          "regions": "Overlapping masks. Unchanged = nonemitting in both GTs with valid depth differing <=0.02. Material regions also require matching custom depth. Dark diffuse = bottom relit-luminance decile of metallic<=0.05 and roughness>=0.5. Bright glossy = top decile on roughness<0.25. Archive emitter>0.5, paired max Emit RGB>1e-6.",
+         "window_regions": "Paired GT only. The four background/surface x core/transition masks partition the removed emitter. Surface depth in (0,1e8). Core requires every pixel in the 5x5 neighborhood to be removed and have original max Emit RGB >=0.99*16.032. Background core black is its subset with max absolute relit GT RGB <=1e-4. Mean predicted luma = gt_luma + luma_bias.",
          "region_stats": "Per-frame quantiles use per-pixel mean absolute RGB error. l1_share = fraction of all image absolute RGB error. gt_luma is signed for response. Regional component means use the A8 relit EXRs. Denoising is applied to each input before response subtraction.",
          "aggregate": aggregate, "frames": rows, "sha256": inp.hashes})
 
