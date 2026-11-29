@@ -2449,6 +2449,10 @@ class EmissionAwareGaussians:
     ):
         if folder_path == None:
             folder_path = tracer_config.OUTPUT_FOLDER_PATH / f"single-bounce-spp{spp}"
+        from libraries.pbr_cache_calibration import calibrated_radiance, load_cache_gain
+        cache_gain = load_cache_gain(tracer_config.PBR_CACHE_CALIBRATION)
+        if cache_gain is not None and tracer_config.I_SCENE_EDITING_SCENARIO not in (-1, 0):
+            raise ValueError("The fitted incident cache applies to original-light single-bounce renders.")
 
         # [optix backend]
 
@@ -2472,11 +2476,20 @@ class EmissionAwareGaussians:
         for i_camera, camera in enumerate(cameras):
 
             with torch.no_grad():
+                if cache_gain is not None:
+                    torch.cuda.synchronize()
+                    start = time.perf_counter()
                 pixels_rendering_radiances, duration = (
                     Differentiable_EAG_OptiX_singlebounce(
-                        camera, spp, sample_renderer, self
+                        camera, spp, sample_renderer, self, fixed_proposal=cache_gain is not None
                     )
                 )
+                if cache_gain is not None:
+                    pixels_rendering_radiances = calibrated_radiance(
+                        camera, sample_renderer, self, pixels_rendering_radiances, cache_gain
+                    )
+                    torch.cuda.synchronize()
+                    duration = time.perf_counter() - start
 
             record_durations.append(duration)
 
@@ -2572,6 +2585,7 @@ class EmissionAwareGaussians:
 
             f.write(f"durations = {record_durations}\n")
             f.write(f"denoised_gamma_psnrs = {record_denoised_gamma_psnrs}\n")
+            f.write(f"cache_gain = {cache_gain!r}\n")
 
             f.write(f"denoised_gamma_lpipss = {record_denoised_gamma_lpipss}\n")
             f.write(f"denoised_linear_flips = {record_denoised_linear_flips}\n")
