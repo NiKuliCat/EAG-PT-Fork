@@ -165,7 +165,7 @@ def validate_batch(training, pool, views, steps):
         raise ValueError("Scheduled ray batches did not cover the expected training cameras.")
 
 
-def match_targets(dataset, target_root):
+def match_targets(dataset, target_root, image_dir="Radiance-exr"):
     source = json.loads((dataset / "transforms.json").read_text())
     target = json.loads((target_root / "transforms.json").read_text())
     for key in ("fx", "fy", "cx", "cy"):
@@ -175,16 +175,18 @@ def match_targets(dataset, target_root):
         entry, = [f for f in source["frames"][::8] if int(f["file_name"].split("-")[0]) == frame_id]
         matrix = np.asarray(entry["transform_matrix"])
         match, = [f for f in target["frames"] if np.allclose(f["transform_matrix"], matrix, rtol=0, atol=1e-7)]
-        matches[entry["file_name"]] = target_root / "Radiance-exr" / (match["file_name"] + ".exr")
+        matches[entry["file_name"]] = target_root / image_dir / (match["file_name"] + ".exr")
     return matches
 
 
-def score_a8(args):
+def score_a8(args, *, references=None):
     import torch
     from libraries.utilities import UTILITIES_COLOUR, UTILITIES_IMAGE, UTILITIES_IO, UTILITY_FLIP, setup_torch_and_random
 
     setup_torch_and_random()
-    relit = match_targets(args.dataset, args.relit)
+    if references is None:
+        relit = match_targets(args.dataset, args.relit)
+        references = {0: {f: args.dataset / "Image" / (f + ".exr") for f in relit}, 100: relit}
     results = {}
     for label in LABELS:
         results[label] = {}
@@ -195,13 +197,12 @@ def score_a8(args):
                 if "=" in line:
                     name, value = line.split("=", 1)
                     records[name.strip()] = ast.literal_eval(value.strip())
-            if list(relit) != records["frame_ids"] or not all(
+            if list(references[scenario]) != records["frame_ids"] or not all(
                 np.isfinite(v) and v < 1e-4 for v in records["decomposition_errors"]
             ):
                 raise ValueError(f"Incomplete A8 run or invalid decomposition in {folder}")
             views = {}
-            for i, (frame, relit_path) in enumerate(relit.items()):
-                path = relit_path if scenario else args.dataset / "Image" / (frame + ".exr")
+            for i, (frame, path) in enumerate(references[scenario].items()):
                 noisy, = folder.glob(f"{frame}_spp64_radiance_noisy*.exr")
                 denoised, = folder.glob(f"{frame}_spp64_radiance_duration*_denoised*.exr")
                 gt, raw, clean = [UTILITIES_IO.ReadExrImage(p)[:3].cuda() for p in (path, noisy, denoised)]
