@@ -1,4 +1,4 @@
-"""Replay calibrated Kitchen cameras from the source .blend with its built-in emitters.
+"""Replay calibrated Kitchen or Livingroom cameras with the scene's built-in emitters.
 
 Run in Blender background mode with --python-exit-code 1 --python SCRIPT --
 --cameras transforms.json --output DIRECTORY --frames 120 --states original.
@@ -41,19 +41,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cameras", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--scene-layout", choices=("kitchen", "livingroom"), default="kitchen")
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--frames", type=int, nargs="+")
     selection.add_argument("--test-split", action="store_true", help="Every eighth source camera")
     parser.add_argument("--states", choices=["original", "relit"], nargs="+", required=True)
+    parser.add_argument("--sphere-center", type=float, nargs=3, metavar=("X", "Y", "Z"),
+                        help="Optional world-space center of the inserted sphere in the relit state")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     source = Path(bpy.data.filepath).resolve()
     transforms = json.loads(args.cameras.read_text(encoding="utf-8"))
     scene = bpy.context.scene
-    original = scene.objects["window-light"]
     sphere = scene.objects["inserted-sphere"]
-    dark = scene.objects["window-light.not-emissive"]
-    if (original.hide_render, sphere.hide_render, dark.hide_render) != (False, True, True):
-        raise ValueError("Source emitter visibility differs from the original Kitchen scene")
+    names = ("window-light",) if args.scene_layout == "kitchen" else ("_unnamed_82", "_unnamed_86", "_unnamed_90")
+    sources = tuple(scene.objects[n] for n in names)
+    inactive = (scene.objects["window-light.not-emissive"],) if args.scene_layout == "kitchen" else ()
+    if any(o.hide_render for o in sources) or not all(o.hide_render for o in (sphere, *inactive)):
+        raise ValueError(f"Source emitter visibility differs from the original {args.scene_layout} scene")
     if scene.render.engine != "CYCLES":
         raise ValueError(f"Expected Cycles, got {scene.render.engine}")
     missing = [
@@ -125,16 +129,28 @@ def main():
                     for slot in obj.material_slots if slot.material and slot.material.use_nodes
                     for node in slot.material.node_tree.nodes if node.type == "EMISSION"
                 ],
-            } for obj in (original, sphere)
+            } for obj in (*sources, sphere)
         },
     })
     indices = range(0, len(transforms["frames"]), 8) if args.test_split else args.frames
+    sphere_source_transform = sphere.matrix_world.copy()
     for state in args.states:
-        original.hide_render = state == "relit"
+        for obj in sources:
+            obj.hide_render = state == "relit"
         sphere.hide_render = state == "original"
+        sphere.matrix_world = sphere_source_transform
+        if state == "relit" and args.sphere_center is not None:
+            if not all(math.isfinite(v) for v in args.sphere_center):
+                raise ValueError("Invalid world-space sphere center")
+            moved = sphere_source_transform.copy()
+            moved.translation = args.sphere_center
+            sphere.matrix_world = moved
+        bpy.context.view_layer.update()
         destination = root / state
         destination.mkdir(parents=True, exist_ok=True)
-        metadata = {**base, "hidden_from_render": {o.name: o.hide_render for o in (original, sphere, dark)}}
+        metadata = {**base, "hidden_from_render": {o.name: o.hide_render for o in (*sources, sphere, *inactive)}}
+        if state == "relit" and args.sphere_center is not None:
+            metadata["sphere_center_world"] = list(sphere.matrix_world.translation)
         manifest = destination / "provenance.json"
         write_config(manifest, metadata)
         for index, frame in enumerate(transforms["frames"]):

@@ -1,0 +1,98 @@
+{
+  "source_sha256": "606042b84eac6e6a7157c8ab912abecf7c5b0b2263ded4d73ea95084498a06c0",
+  "cameras_sha256": "a1ab15f532f830a6a2bf0cb1a27d23038735c3c036d1a4a94137f20bf93f5c7f",
+  "center": [
+    0.25,
+    0.65,
+    2.0
+  ],
+  "old_center": [
+    1.0,
+    0.0,
+    2.25
+  ],
+  "nearest_source_mesh_distance": 0.7417922616004944,
+  "nearest_source_mesh": "Lamp",
+  "largest_sphere_radius_approx": 0.285,
+  "selection": {
+    "old_window_and_projected_new_sphere": [
+      48,
+      176
+    ],
+    "old_window": [
+      136,
+      304,
+      376
+    ],
+    "neither_visible_in_original_projection": [
+      24,
+      208,
+      336
+    ],
+    "inputs": "Original-light Emit and analytic projection of the planned light center only; selected before rendering."
+  },
+  "ray_settings": {
+    "source_sha256": "606042b84eac6e6a7157c8ab912abecf7c5b0b2263ded4d73ea95084498a06c0",
+    "cameras_sha256": "a1ab15f532f830a6a2bf0cb1a27d23038735c3c036d1a4a94137f20bf93f5c7f",
+    "blender": "4.2.14 LTS",
+    "frame_current": 45,
+    "samples": 64,
+    "seed": 0,
+    "adaptive_sampling": true,
+    "adaptive_threshold": 0.009999999776482582,
+    "denoising": true,
+    "max_bounces": 17,
+    "hidden_from_render": {
+      "window-light": true,
+      "inserted-sphere": false,
+      "window-light.not-emissive": true
+    },
+    "sphere_center_world": [
+      0.25,
+      0.6499999761581421,
+      2.0
+    ]
+  },
+  "frames": {
+    "24": {
+      "luma": 0.08002769952319463,
+      "sphere_core_pixels": 0,
+      "seconds": 15.576570499921218
+    },
+    "48": {
+      "luma": 0.2012298279500609,
+      "sphere_core_pixels": 1990,
+      "seconds": 14.581268399953842
+    },
+    "136": {
+      "luma": 0.08013862731416502,
+      "sphere_core_pixels": 0,
+      "seconds": 15.224589500110596
+    },
+    "176": {
+      "luma": 0.20913746047383744,
+      "sphere_core_pixels": 2338,
+      "seconds": 14.833548799855635
+    },
+    "208": {
+      "luma": 0.06388053513728614,
+      "sphere_core_pixels": 0,
+      "seconds": 15.82118760002777
+    },
+    "304": {
+      "luma": 0.6157850611197604,
+      "sphere_core_pixels": 8442,
+      "seconds": 13.652882299851626
+    },
+    "336": {
+      "luma": 0.024768432684589232,
+      "sphere_core_pixels": 0,
+      "seconds": 15.76785790012218
+    },
+    "376": {
+      "luma": 0.12301330888783518,
+      "sphere_core_pixels": 0,
+      "seconds": 12.77294069994241
+    }
+  }
+}

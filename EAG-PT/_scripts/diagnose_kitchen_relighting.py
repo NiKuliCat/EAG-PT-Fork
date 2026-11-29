@@ -152,9 +152,9 @@ def error_metrics(pred, ref, masks):
     return stats
 
 
-def removed_window_regions(original, relit, removed):
-    # Require a 2-pixel margin from the edge of the full-strength window (16.032).
-    solid = removed & (original["emit"] >= 0.99 * 16.032)
+def removed_window_regions(original, relit, removed, emitter_strength=16.032):
+    # Require a 2-pixel margin from the edge of the full-strength original emitter.
+    solid = removed & (original["emit"] >= 0.99 * emitter_strength)
     patches = np.lib.stride_tricks.sliding_window_view(np.pad(solid, 2), (5, 5))
     core = patches.all(axis=(-2, -1))
     surface = hit(relit["depth"])

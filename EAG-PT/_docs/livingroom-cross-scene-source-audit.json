@@ -1,0 +1,218 @@
+{
+  "symbolic_materials": {
+    "source_sha256": "adb8abaaa5eebf78da988b2328f42f830ec167c0eecab02709dcfaea734d1811",
+    "original_cameras_sha256": "60429e2be8cf325f40db0ed0fce4385d7443c1a809659bd4aef7696a9451a527",
+    "relit_cameras_sha256": "60429e2be8cf325f40db0ed0fce4385d7443c1a809659bd4aef7696a9451a527",
+    "num_poses": 400,
+    "pose_max_delta": 0.0,
+    "intrinsics_max_delta": 0.0,
+    "source_active_surface_materials": {
+      "ADD_SHADER": 3,
+      "BSDF_DIFFUSE": 39,
+      "BSDF_GLOSSY": 9,
+      "MIX_SHADER": 2,
+      "BSDF_PRINCIPLED": 10,
+      "EMISSION": 1,
+      "BSDF_GLASS": 2
+    },
+    "readable_packed_and_external_textures": 17,
+    "source_frame": 1,
+    "source_cycle_samples": 64,
+    "source_cycles_max_bounces": 33,
+    "sphere_world_position": [
+      -1.6745400428771973,
+      -3.943312406539917,
+      2.3537092208862305
+    ],
+    "scan": "Eight test cameras, 8-pixel grid, valid nonemissive archive principal ray, camera-z agreement <=0.02. Counts are classified by active Cycles Surface socket and do not imply per-pixel PBR ground truth for non-Principled shaders.",
+    "sampled_types": {
+      "BSDF_DIFFUSE": 15319,
+      "BSDF_PRINCIPLED": 6672,
+      "MIX_SHADER": 591,
+      "BSDF_GLASS": 54,
+      "BSDF_GLOSSY": 121
+    },
+    "per_frame_sampled_types": {
+      "0": {
+        "BSDF_DIFFUSE": 2756,
+        "BSDF_PRINCIPLED": 259
+      },
+      "40": {
+        "BSDF_DIFFUSE": 1479,
+        "BSDF_PRINCIPLED": 1202,
+        "MIX_SHADER": 80
+      },
+      "48": {
+        "BSDF_DIFFUSE": 2195,
+        "BSDF_PRINCIPLED": 561,
+        "MIX_SHADER": 96,
+        "BSDF_GLASS": 5,
+        "BSDF_GLOSSY": 9
+      },
+      "88": {
+        "BSDF_DIFFUSE": 2767,
+        "BSDF_PRINCIPLED": 232,
+        "BSDF_GLASS": 16
+      },
+      "120": {
+        "BSDF_DIFFUSE": 2744,
+        "BSDF_PRINCIPLED": 271
+      },
+      "240": {
+        "BSDF_DIFFUSE": 2016,
+        "BSDF_PRINCIPLED": 735,
+        "BSDF_GLASS": 14,
+        "MIX_SHADER": 107
+      },
+      "320": {
+        "BSDF_PRINCIPLED": 1374,
+        "BSDF_DIFFUSE": 1132,
+        "MIX_SHADER": 141,
+        "BSDF_GLASS": 19,
+        "BSDF_GLOSSY": 112
+      },
+      "376": {
+        "BSDF_DIFFUSE": 230,
+        "BSDF_PRINCIPLED": 2038,
+        "MIX_SHADER": 167
+      }
+    }
+  },
+  "first_party_archive_tags": {
+    "original": "livingroom2.blend, frame 001",
+    "relit": "livingroom2.blend, frame 001"
+  },
+  "checked_caps": [
+    "Cycles/DiffCol and relighting radiance",
+    "declared BSDF and depth-matched primary visibility"
+  ],
+  "native_dataset_pbr_AOVs": false,
+  "replay": {
+    "original": {
+      "48": {
+        "linear_rgb_mae": 0.0033729273792018973,
+        "p95_pixel_abs_rgb_mean": 0.010135098593309506,
+        "archive_luma": 1.0954209086047249,
+        "replay_luma": 1.093297781358536,
+        "depth_mask_disagreements": 0,
+        "camera_z_mae_joint_hit": 7.636681971234793e-07,
+        "archive_emitter_pixels": 9792,
+        "replay_emitter_pixels": 9770,
+        "emitter_mask_iou": 0.9977532679738562,
+        "seconds": 8.808953899890184
+      },
+      "88": {
+        "linear_rgb_mae": 0.0007428227678094652,
+        "p95_pixel_abs_rgb_mean": 0.001967032498214389,
+        "archive_luma": 0.2151802358781462,
+        "replay_luma": 0.21456860745016768,
+        "depth_mask_disagreements": 0,
+        "camera_z_mae_joint_hit": 3.1009929557512805e-07,
+        "archive_emitter_pixels": 0,
+        "replay_emitter_pixels": 0,
+        "emitter_mask_iou": null,
+        "seconds": 8.963797000003979
+      },
+      "376": {
+        "linear_rgb_mae": 0.008875558722203894,
+        "p95_pixel_abs_rgb_mean": 0.02355053564533589,
+        "archive_luma": 3.720547920878892,
+        "replay_luma": 3.714303768012019,
+        "depth_mask_disagreements": 0,
+        "camera_z_mae_joint_hit": 3.202322318429651e-07,
+        "archive_emitter_pixels": 37666,
+        "replay_emitter_pixels": 37666,
+        "emitter_mask_iou": 1.0,
+        "seconds": 8.360577799845487
+      }
+    },
+    "relit": {
+      "48": {
+        "linear_rgb_mae": 0.000932598910964105,
+        "p95_pixel_abs_rgb_mean": 0.0033787757158279356,
+        "archive_luma": 0.3643804224768328,
+        "replay_luma": 0.36394501919520206,
+        "depth_mask_disagreements": 0,
+        "camera_z_mae_joint_hit": 8.17290015220351e-07,
+        "archive_emitter_pixels": 2564,
+        "replay_emitter_pixels": 2456,
+        "emitter_mask_iou": 0.9578783151326054,
+        "seconds": 14.62997220014222
+      },
+      "88": {
+        "linear_rgb_mae": 0.0009180466406070453,
+        "p95_pixel_abs_rgb_mean": 0.003598045057151464,
+        "archive_luma": 0.5117398885471771,
+        "replay_luma": 0.5114123507790809,
+        "depth_mask_disagreements": 0,
+        "camera_z_mae_joint_hit": 4.128602881792176e-07,
+        "archive_emitter_pixels": 4343,
+        "replay_emitter_pixels": 4212,
+        "emitter_mask_iou": 0.9698365185355745,
+        "seconds": 15.603132699849084
+      },
+      "376": {
+        "linear_rgb_mae": 0.0006472479136153684,
+        "p95_pixel_abs_rgb_mean": 0.0020282767713069904,
+        "archive_luma": 0.09499156176339425,
+        "replay_luma": 0.09449141977679054,
+        "depth_mask_disagreements": 0,
+        "camera_z_mae_joint_hit": 3.7402588759505306e-07,
+        "archive_emitter_pixels": 0,
+        "replay_emitter_pixels": 0,
+        "emitter_mask_iou": null,
+        "seconds": 13.799696099944413
+      }
+    }
+  },
+  "inputs": {
+    "..\\..\\Blender\\Blender\\livingroom\\Radiance-exr\\0048-0001.exr": "b2923a7583b84fb58d7a7be9db33dec11229454b79d9dc2365ffad88e4626489",
+    "..\\..\\Blender\\Blender\\livingroom\\Depth-exr\\0048-0001.exr": "fd29434ed02405623fc1c6d39c24dcd234969df05cbc02c7b2d97081b4eb416a",
+    "..\\..\\Blender\\Blender\\livingroom\\Normal-exr\\0048-0001.exr": "3d510a3b656fd70f4fe6fbf2b8d5bd79eeb2abc3da21ac74906c9958cc1a6ca7",
+    "..\\..\\Blender\\Blender\\livingroom\\Emissive-exr\\0048-0001.exr": "b16eb0adeda01c2abbe9c808b8d446baf942e19bf6f174156041b57ecf4e8fb0",
+    "..\\..\\Livingroom-source-pair3\\original\\Image\\0048-0001.exr": "3d5912a0c3e74f21bf6e386a7d8d9898d4be8a605f537496d02cfa16038b552c",
+    "..\\..\\Livingroom-source-pair3\\original\\Depth\\0048-0001.exr": "14380feaab15c0274f4dcbe6e35edff926e1348ecb1780151d5567f603826f41",
+    "..\\..\\Livingroom-source-pair3\\original\\Normal\\0048-0001.exr": "fd7eaec41f2a380152c547536cca8437211e6bf948b689a9981bd11102ded9b3",
+    "..\\..\\Livingroom-source-pair3\\original\\Emit\\0048-0001.exr": "7d585f728e4a42d7919e2e1d25c35351f2c71d434a7f3a4e3c940114b1e43068",
+    "..\\..\\Blender\\Blender\\livingroom\\Radiance-exr\\0088-0001.exr": "dc00131776d0e5495ee1976104e8a19b338453b02eae9ab4cbf638d3f53a1a95",
+    "..\\..\\Blender\\Blender\\livingroom\\Depth-exr\\0088-0001.exr": "bcf3350f4910b8aec415036d7d05b3328d31565df27d292ab5dc5a40b2ceb8a7",
+    "..\\..\\Blender\\Blender\\livingroom\\Normal-exr\\0088-0001.exr": "c36965e74839f46194f6c781aba2d5931241845fd72fb17775583c866e374dc4",
+    "..\\..\\Blender\\Blender\\livingroom\\Emissive-exr\\0088-0001.exr": "3577a746a270e7af6f4f446e41ded687f266b683521153a84bb9948c06ba4f7d",
+    "..\\..\\Livingroom-source-pair3\\original\\Image\\0088-0001.exr": "c0fed80ca344c8d08cb935f6ee7298c21b586830e5953bdf13068872424760d9",
+    "..\\..\\Livingroom-source-pair3\\original\\Depth\\0088-0001.exr": "96733b730e66aa2fbc967346324614fd4c43c0f78fd4efb1a3a5be90c8ab0aef",
+    "..\\..\\Livingroom-source-pair3\\original\\Normal\\0088-0001.exr": "10ab0b99c62fc8bfb32c14811eb94b56aeaefc24cfb3dbae994145719e57e4e2",
+    "..\\..\\Livingroom-source-pair3\\original\\Emit\\0088-0001.exr": "466f1baee6ad3b819c848aaa27c5bbed0beb0e28be1421bf0785e539f587693d",
+    "..\\..\\Blender\\Blender\\livingroom\\Radiance-exr\\0376-0001.exr": "b03623393ef69e8e23d5f9451619828c1d5404d60b5e41ff91e05270ef50028a",
+    "..\\..\\Blender\\Blender\\livingroom\\Depth-exr\\0376-0001.exr": "1aea709f8d3aa5bfb5c208e06f7ee943d259dc654ea476750b50f0b14695c384",
+    "..\\..\\Blender\\Blender\\livingroom\\Normal-exr\\0376-0001.exr": "0258cf9af782f523be667e96033df81ae87a2f6f157abcc2a8134835fcf6353b",
+    "..\\..\\Blender\\Blender\\livingroom\\Emissive-exr\\0376-0001.exr": "89553a4cda4dc0eac1aa4637fb48a57565d578427eb41225652b49116be00c85",
+    "..\\..\\Livingroom-source-pair3\\original\\Image\\0376-0001.exr": "59f6e7b638c3d38b24464f6bf496cc78b2dc8cbccb7162796000a66d1bfa0167",
+    "..\\..\\Livingroom-source-pair3\\original\\Depth\\0376-0001.exr": "06e9ddeffed84d4d9d65f0f3f9cccf3d22c597a48617b714fc0beffe69bf7fa9",
+    "..\\..\\Livingroom-source-pair3\\original\\Normal\\0376-0001.exr": "e039de4092fdcf24511f67c6cb0c6b63dc2a633ede8c14fa57d73a99e44be565",
+    "..\\..\\Livingroom-source-pair3\\original\\Emit\\0376-0001.exr": "0d510ca7ed62df162815dd0aa77b3735ef897652d6a77dfe083d6395bd19beba",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Radiance-exr\\0048-0001.exr": "6352c8b859ef6b048182f547d369648e7aeb321196b67d175bc8dd1bde587906",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Depth-exr\\0048-0001.exr": "caa75917b56bfad8d3d6279deb71ae7e6a1e4340159b32f3a9b0e36358151cd5",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Normal-exr\\0048-0001.exr": "75e28641d4505400c1392f39023cf94946ea3ba521367751a0f95e215a2a22fd",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Emissive-exr\\0048-0001.exr": "3625dc987f98088552492370d0e48c3add848aa0dc3370934e260aa824048723",
+    "..\\..\\Livingroom-source-pair3\\relit\\Image\\0048-0001.exr": "9d14f57b5b76ce9c4a0725df14fbcaea8a5ba748cb759fdc3862bbd1aae304fe",
+    "..\\..\\Livingroom-source-pair3\\relit\\Depth\\0048-0001.exr": "cf83e908faebe37ca500a371dc2cbc2e6985d4cf0d603e909000f2ed5f0962cd",
+    "..\\..\\Livingroom-source-pair3\\relit\\Normal\\0048-0001.exr": "7ac0e92bf0b16d917361da65c348d5126ad55b84e55ff35071bcf0311caceec1",
+    "..\\..\\Livingroom-source-pair3\\relit\\Emit\\0048-0001.exr": "447ac4383ef3998ada3a5200e612263f632441d5cf006feab9ec54a94a09781a",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Radiance-exr\\0088-0001.exr": "b4aec0df0b3b4dc355ebc7e0ef16c28f3bbc6a993b186aff39b809b438ad6663",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Depth-exr\\0088-0001.exr": "02de4db1f9ba15f001ebaea81a04fee78e35b22e79477ad281f7b9d501f677ae",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Normal-exr\\0088-0001.exr": "c929efe97730d9519bb9231a3de3d8d6e10d2888e9d0720092fac0157e6ac374",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Emissive-exr\\0088-0001.exr": "0f3690654ff97c92a09bcc9ae9e6d844b821b24da67e2186035bca4b7f71a758",
+    "..\\..\\Livingroom-source-pair3\\relit\\Image\\0088-0001.exr": "680d381351272fecb8c96f4d6448c12ee6280b5859a460ea8c1db4b73585264b",
+    "..\\..\\Livingroom-source-pair3\\relit\\Depth\\0088-0001.exr": "de4a081f67efa8389e902f2b6e4183244611934175b8c697d574d2f35db9b57a",
+    "..\\..\\Livingroom-source-pair3\\relit\\Normal\\0088-0001.exr": "3707f943bcc212f96fa800c2b5cd836920047cb6932698dfa0f993450a533c79",
+    "..\\..\\Livingroom-source-pair3\\relit\\Emit\\0088-0001.exr": "da1828b242c102c74d498d461b9a8c0a3b9e5bf3943af51a634faa58b81bbc77",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Radiance-exr\\0376-0001.exr": "42d333bc259a94fd3021af5d3714ab175c90617bbd395919ca7db698e9cb95f4",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Depth-exr\\0376-0001.exr": "585dcd68cf4657142dc69d1d6e343bfb9dc0c38046ff90e787b1e51c644e6d85",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Normal-exr\\0376-0001.exr": "00e155cc3b1ae56ef60b38a33b13ab4fe581e04734b1121e515dafc53ea02038",
+    "..\\..\\Blender\\Blender\\livingroom-relighted\\Emissive-exr\\0376-0001.exr": "3577a746a270e7af6f4f446e41ded687f266b683521153a84bb9948c06ba4f7d",
+    "..\\..\\Livingroom-source-pair3\\relit\\Image\\0376-0001.exr": "f3f6a5faaec7e62486b835ffb8df95d4fa568f1798097d192252ee4327ac1d73",
+    "..\\..\\Livingroom-source-pair3\\relit\\Depth\\0376-0001.exr": "c196453b1584995dbc821a21f3a4c35eadc493577c4ba47b3ee45310b690eda5",
+    "..\\..\\Livingroom-source-pair3\\relit\\Normal\\0376-0001.exr": "b84fc75215e57e25994f69c45daa56a558b618193b3e18737fb2ad51b11b43b1",
+    "..\\..\\Livingroom-source-pair3\\relit\\Emit\\0376-0001.exr": "9e03e0d02f00861e5945cb4ea241f3a97aadcb46b02105d9e3050eb0a673eddd"
+  }
+}

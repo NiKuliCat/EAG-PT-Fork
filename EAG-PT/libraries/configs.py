@@ -90,6 +90,7 @@ class TracerConfig(BaseConfig):
         self.PBR_PT_SPP: int = 1024
         self.PBR_PT_BOUNCE_LIMIT: int = 7
         self.PBR_PT_FRAME_IDS: str = ""
+        self.PBR_KITCHEN_LIGHTBALL_CENTER: str = "1,0,2.25"
         self.PBR_PT_RENDER_NOBOUNCE: bool = True
         self.PBR_PT_RENDER_SINGLEBOUNCE: bool = True
         self.PBR_PT_RENDER_PATH_TRACING: bool = True

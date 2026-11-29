@@ -6,6 +6,7 @@ import torch
 
 
 from libraries.configs import TracerConfig
+from libraries.kitchen_relighting import relight_kitchen
 from libraries.utilities import (
     ExLog,
     setup_torch_and_random,
@@ -108,15 +109,7 @@ def main(tracer_config: TracerConfig):
             path="_output/Blender-assets-lightball_0-radiant/iter30000-plys/optimized-2d-gaussians.ply"
         )
 
-        selected_indices = gaussians.emissives[:, 0] > EMISSION_THRESHOLD
-        gaussians.opacities[selected_indices] = 0.0
-
-        gaussians_lightball.positions[:, 0] += 1
-        gaussians_lightball.positions[:, 1] += 0
-        gaussians_lightball.positions[:, 2] += 2.25
-        gaussians_with_lightball = gaussians.merge(gaussians_lightball)
-
-        edited_gaussians = gaussians_with_lightball
+        edited_gaussians = relight_kitchen(gaussians, gaussians_lightball, tracer_config.PBR_KITCHEN_LIGHTBALL_CENTER)
 
     # [110 - Blender-livingroom turning off all lights, and insert the lightball]
     if tracer_config.I_SCENE_EDITING_SCENARIO == 110:
