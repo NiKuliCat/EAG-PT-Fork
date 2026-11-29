@@ -21,29 +21,80 @@ def sha256(path):
 
 
 def save(path, obj):
+    # Serialize first, so a non-finite result never leaves a partial JSON file.
+    body = json.dumps(obj, indent=2, allow_nan=False) + "\n"
     with path.open("x", encoding="utf-8") as out:
-        json.dump(obj, out, indent=2, allow_nan=False)
-        out.write("\n")
+        out.write(body)
+
+
+def camera_schedule(dataset, selection, iterations):
+    source = json.loads((dataset / "transforms.json").read_text())
+    names = [f["file_name"] for f in source["frames"]]
+    train = [name for i, name in enumerate(names) if i % 8 != 0]
+    heldout = [name for i, name in enumerate(names) if i % 8 == 0]
+    if not train or set(train) & set(heldout):
+        raise ValueError("Empty or overlapping Kitchen camera splits.")
+    rng = random.Random(0)
+    if selection == "all":
+        sequence = []
+        while len(sequence) < iterations:
+            epoch = train.copy()
+            rng.shuffle(epoch)
+            sequence.extend(epoch)
+        return train, sequence[:iterations]
+    ids = [int(x) for x in selection.split(",")]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate training frame IDs.")
+    pool = []
+    for frame in ids:
+        name, = [n for n in train if int(n.split("-")[0]) == frame]
+        pool.append(name)
+    return pool, [rng.choice(pool) for _ in range(iterations)]
+
+
+def prepare(args):
+    _, sequence = camera_schedule(args.dataset, args.train_frames, args.iterations)
+    relit = match_targets(args.dataset, args.relit)
+    paths = [args.initial, args.dataset / "transforms.json", args.relit / "transforms.json",
+             Path("_output/Blender-assets-lightball_0-radiant/iter30000-plys/optimized-2d-gaussians.ply")]
+    for frame in sorted(set(sequence) | set(relit)):
+        for directory in ("Image", "Depth", "Normal", "Emit", "BaseColor", "Roughness", "Metallic"):
+            paths.append(args.dataset / directory / (frame + ".exr"))
+    paths.extend(relit.values())
+    with (args.output / "input-sha256.txt").open("x", encoding="utf-8") as out:
+        for path in paths:
+            out.write(f"{sha256(path)}  {path}\n")
+    save(args.output / "experiment.json", {
+        "initial": str(args.initial), "dataset": str(args.dataset), "relit": str(args.relit),
+        "iterations": args.iterations, "train_frames": args.train_frames,
+        "weight": args.weight, "lr": args.lr, "spp": args.spp,
+        "bound": args.bound, "space": args.space, "parameterization": args.parameterization,
+    })
 
 
 def check_checkpoints(args):
     from plyfile import PlyData
 
     source = PlyData.read(args.initial)["vertex"].data
-    rng = random.Random(0)
-    expected = [rng.choice([1, 105, 201, 305]) for _ in range(args.iterations)]
+    pool, expected = camera_schedule(args.dataset, args.train_frames, args.iterations)
     frozen = [k for k in source.dtype.names if not (k.startswith("albedos_") or k == "roughnesses")]
     results = {}
     for label in LABELS:
         folder = args.output / label
         path = folder / PLY
         training = json.loads((folder / "pbr-training.json").read_text())
-        ids = [int(Path(name).name.split("-")[0]) for name in training["camera_sequence"]]
-        if ids != expected or len(training["loss_samples"]) != len(expected):
+        if training["camera_sequence"] != expected or len(training["loss_samples"]) != len(expected):
             raise ValueError(f"Incomplete or unpaired training sequence in {folder}")
-        weight = 0.0 if label == "aov" else 0.01
-        if (training["render_weight"], training["roughness_smooth_weight"]) != (weight, 0.0):
-            raise ValueError(f"Unexpected loss weights in {folder}")
+        weight = 0.0 if label == "aov" else args.weight
+        required = {"render_weight": weight, "roughness_smooth_weight": 0.0,
+                    "render_spp": args.spp if weight else 0, "iterations": args.iterations}
+        if "train_pool" in training:
+            required.update(train_pool=pool, train_frame_ids=args.train_frames,
+                            render_space=args.space, material_parameterization=args.parameterization,
+                            material_step_bound=args.bound if weight else 0.0)
+        for key, value in required.items():
+            if training[key] != value:
+                raise ValueError(f"Unexpected {key} in {folder}")
         actual = PlyData.read(path)["vertex"].data
         if actual.shape != source.shape or actual.dtype.names != source.dtype.names:
             raise ValueError(f"Changed Gaussian count or PLY schema in {folder}")
@@ -120,33 +171,51 @@ def score_a8(args):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=["check", "evaluate", "score"])
+    p.add_argument("action", choices=["prepare", "check", "evaluate", "score"])
     p.add_argument("output", type=Path)
     p.add_argument("initial", type=Path)
     p.add_argument("iterations", type=int)
     p.add_argument("--dataset", type=Path, default=Path("data/dataset-kitchen"))
     p.add_argument("--relit", type=Path, default=Path("_data/Blender/kitchen-relighted"))
+    p.add_argument("--train-frames", default="1,105,201,305")
+    p.add_argument("--weight", type=float, default=0.01)
+    p.add_argument("--lr", type=float, default=0.005)
+    p.add_argument("--space", choices=["linear", "pq"], default="pq")
+    p.add_argument("--spp", type=int, default=16)
+    p.add_argument("--bound", type=float, default=0.0)
+    p.add_argument("--parameterization", choices=["logits", "physical"], default="logits")
     args = p.parse_args()
     args.frames = FRAMES
-    if args.action == "check":
+    if args.action == "prepare":
+        prepare(args)
+    elif args.action == "check":
         save(args.output / "training-check.json", check_checkpoints(args))
     elif args.action == "evaluate":
         evaluator = importlib.import_module("_scripts.evaluate-pbr-stage1")
         checkpoints = [("initial", args.initial)] + [(k, args.output / k / PLY) for k in LABELS]
-        save(args.output / "heldout.json", evaluator.evaluate(args, checkpoints, render_spp=64))
+        heldout = evaluator.evaluate(args, checkpoints, render_spp=64)
+        save(args.output / "heldout.json", heldout)
+        changes, passed = material_and_render_gates(heldout["metrics"])
+        save(args.output / "screen.json", dict(relative_change_percent=changes, passed=passed,
+                                               promote_to_a8=all(passed.values())))
     else:
         a8 = score_a8(args)
         heldout = json.loads((args.output / "heldout.json").read_text())["metrics"]
-        changes, passed = {}, {}
-        for metric, limit in (("linear_rgb_mae", -1), ("basecolor_linear_mae", 2),
-                              ("roughness_mae", 2), ("roughness_boundary_mae", 5)):
-            control, treatment = [heldout[k]["aggregate"][metric]["mae"] for k in LABELS]
-            changes[metric] = (treatment / control - 1) * 100
-            passed[metric] = changes[metric] <= limit
+        changes, passed = material_and_render_gates(heldout)
         delta_db = a8["render"]["100"]["mean"]["denoised_psnr"] - a8["aov"]["100"]["mean"]["denoised_psnr"]
         passed["relit_denoised_psnr"] = delta_db >= -0.2
         save(args.output / "scores.json", dict(a8=a8, relative_change_percent=changes,
              relit_denoised_psnr_delta_db=delta_db, passed=passed, promote=all(passed.values())))
+
+
+def material_and_render_gates(metrics):
+    changes, passed = {}, {}
+    for metric, limit in (("linear_rgb_mae", -1), ("basecolor_linear_mae", 2),
+                          ("roughness_mae", 2), ("roughness_boundary_mae", 5)):
+        control, treatment = [metrics[k]["aggregate"][metric]["mae"] for k in LABELS]
+        changes[metric] = (treatment / control - 1) * 100
+        passed[metric] = changes[metric] <= limit
+    return changes, passed
 
 
 if __name__ == "__main__":

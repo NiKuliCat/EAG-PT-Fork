@@ -3680,10 +3680,29 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                         initial_values
                     )
                 )
+        material_space = tracer_config.PBR_MATERIAL_PARAMETERIZATION
+        bound = tracer_config.PBR_MATERIAL_STEP_BOUND
+        render_space = tracer_config.PBR_RENDER_SPACE
+        if material_space not in ("logits", "physical") or render_space not in ("pq", "linear"):
+            raise ValueError("Unknown material parameterization or render loss space.")
+        if not math.isfinite(bound) or not 0 <= bound <= 1:
+            raise ValueError("Material step bound must lie in [0,1].")
+        physical = stage == 1 and material_space == "physical"
+        materials = self.toGaussians() if physical else self
+        if physical:
+            active = (materials.albedos.requires_grad_(), materials.roughnesses.requires_grad_())
+        else:
+            active = (self.parameters_albedos, self.parameters_roughnesses)
+        limits = []
+        if stage == 1 and (bound or physical):
+            for value in (materials.albedos.detach(), materials.roughnesses.detach()):
+                radius = bound or 1.0
+                lower, upper = (value - radius).clamp(1e-6, 1-1e-6), (value + radius).clamp(1e-6, 1-1e-6)
+                limits.append((lower, upper) if physical else (lower.logit(), upper.logit()))
         params = [
-            {"params": [self.parameters_albedos],
+            {"params": [active[0]],
              "lr": tracer_config.LEARNING_RATE_ALBEDO if stage == 1 else 0.0},
-            {"params": [self.parameters_roughnesses],
+            {"params": [active[1]],
              "lr": tracer_config.LEARNING_RATE_ROUGHNESS if stage == 1 else 0.0},
             {"params": [self.parameters_metallics],
              "lr": tracer_config.LEARNING_RATE_METALLIC if stage == 2 else 0.0},
@@ -3695,7 +3714,10 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             raise ValueError("PBR_LAMBDA_RENDER must be finite and nonnegative.")
         cameras = self.nvs_dataset.train_set_cameras
         camera_rng = random
-        if stage == 1 and tracer_config.PBR_TRAIN_FRAME_IDS:
+        shuffle_epochs = stage == 1 and tracer_config.PBR_TRAIN_FRAME_IDS == "all"
+        if shuffle_epochs:
+            camera_rng = random.Random(0)
+        elif stage == 1 and tracer_config.PBR_TRAIN_FRAME_IDS:
             frame_ids = [int(x) for x in tracer_config.PBR_TRAIN_FRAME_IDS.split(",")]
             cameras = select_frame_cameras(cameras, frame_ids)
             camera_rng = random.Random(0)
@@ -3735,13 +3757,20 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             torch.cuda.synchronize(device)
         training_start = time.perf_counter()
         for iteration in range(tracer_config.PBR_ITERATIONS):
-            camera = camera_rng.choice(cameras)
+            if shuffle_epochs:
+                index = iteration % len(cameras)
+                if index == 0:
+                    epoch = list(cameras)
+                    camera_rng.shuffle(epoch)
+                camera = epoch[index]
+            else:
+                camera = camera_rng.choice(cameras)
             if stage == 1:
                 camera_sequence.append(str(camera.name))
             if camera.gt_image_basecolor is None:
                 raise RuntimeError("PBR dataset has no BaseColor AOV.")
             pred_base, pred_rough, pred_metal = Differentiable_EAG_OptiX_materialpass(
-                camera, sample_renderer, self
+                camera, sample_renderer, materials
             )
             mask = (camera.gt_image_depth.cuda() > 0).float() if camera.gt_image_depth is not None else torch.ones_like(pred_rough)
             if stage == 1:
@@ -3758,15 +3787,15 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             loss = aov_loss
             smooth_loss = None
             if neighbor_edges is not None:
-                smooth_loss = roughness_neighbor_loss(self.roughnesses, *neighbor_edges)
+                smooth_loss = roughness_neighbor_loss(materials.roughnesses, *neighbor_edges)
                 loss = aov_loss + smooth_weight * smooth_loss
             render_loss = None
             if render_weight:
-                errors, _ = singlebounce_rgb_errors(camera, sample_renderer, self, tracer_config.PBR_SPP)
-                render_loss = errors.mean()
+                pq, linear = singlebounce_rgb_errors(camera, sample_renderer, materials, tracer_config.PBR_SPP)
+                render_loss = (linear if render_space == "linear" else pq).mean()
                 if iteration == 0 and tracer_config.PBR_CHECK_RENDER_GRADIENT:
                     gradients = torch.autograd.grad(
-                        render_loss, (self.parameters_albedos, self.parameters_roughnesses),
+                        render_loss, active,
                         retain_graph=True,
                     )
                     for key, gradient in zip(("basecolor", "roughness"), gradients):
@@ -3777,16 +3806,20 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                 loss = loss + render_weight * render_loss
             optimizer.zero_grad()
             if stage == 1:
-                loss.backward(inputs=(self.parameters_albedos, self.parameters_roughnesses))
+                loss.backward(inputs=active)
             else:
                 loss.backward()
             optimizer.step()
+            with torch.no_grad():
+                for param, (lower, upper) in zip(active, limits):
+                    param.clamp_(lower, upper)
             if iteration % 50 == 0:
                 ExLog(f"PBR stage {stage}, iter {iteration}, loss {loss.item():.6f}")
             if stage == 1:
                 loss_samples.append({
                     "iteration": iteration + 1,
-                    "render_pq_l1": None if render_loss is None else render_loss.item(),
+                    "render_pq_l1": None if render_loss is None else pq.mean().item(),
+                    "render_linear_l1": None if render_loss is None else linear.mean().item(),
                     "aov_loss": aov_loss.item(),
                     "roughness_smooth_loss": 0.0 if smooth_loss is None else smooth_loss.item(),
                     "total_loss": loss.item(),
@@ -3798,6 +3831,11 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                 "iterations": tracer_config.PBR_ITERATIONS,
                 "roughness_smooth_weight": smooth_weight,
                 "render_weight": render_weight,
+                "train_frame_ids": tracer_config.PBR_TRAIN_FRAME_IDS,
+                "train_pool": [str(c.name) for c in cameras],
+                "render_space": render_space,
+                "material_parameterization": material_space,
+                "material_step_bound": bound,
                 "render_spp": tracer_config.PBR_SPP if render_weight else 0,
                 "render_only_gradient_norms": gradient_norms,
                 "gaussian_count": self.count,
@@ -3812,6 +3850,10 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                 json.dumps(metrics, indent=2, allow_nan=False) + "\n", encoding="utf-8"
             )
         output_name = "optimized-2d-gaussians_pbr_ar.ply" if stage == 1 else "optimized-2d-gaussians_pbr_arm.ply"
+        if physical:
+            with torch.no_grad():
+                self.parameters_albedos.copy_(materials.albedos.logit())
+                self.parameters_roughnesses.copy_(materials.roughnesses.logit())
         self.toGaussians().savePly(tracer_config.OUTPUT_FOLDER_PATH / output_name)
 
     def toGaussians(self) -> EmissionAwareGaussians:
