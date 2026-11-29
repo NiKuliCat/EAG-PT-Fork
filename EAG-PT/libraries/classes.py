@@ -13,6 +13,7 @@ import open3d as o3d
 import torch.nn.functional as F
 
 from libraries.configs import TracerConfig
+from libraries.pbr_roughness import build_roughness_neighbor_edges, roughness_neighbor_loss
 from libraries.utilities import (
     ExLog,
     ExTimer,
@@ -317,6 +318,8 @@ def Differentiable_EAG_OptiX_singlebounce(
     spp: int,
     sample_renderer: eag_pt_tracer_optix.SampleRenderer,
     surfels: EmissionAwareGaussians,
+    *,
+    fixed_proposal: bool = False,
 ) -> tuple[torch.Tensor, float]:
     pixels_rendering_radiances, duration = EAG_OptiX_singlebounce.apply(
         camera,
@@ -331,6 +334,7 @@ def Differentiable_EAG_OptiX_singlebounce(
         surfels.albedos,
         surfels.roughnesses,
         surfels.metallics,
+        fixed_proposal,
     )
     return pixels_rendering_radiances, duration
 
@@ -478,26 +482,46 @@ class EAG_OptiX_singlebounce(torch.autograd.Function):
         surfels_albedos: torch.Tensor,
         surfels_roughnesses: torch.Tensor,
         surfels_metallics: torch.Tensor,
+        fixed_proposal: bool = False,
     ):
 
         camera_image_height = camera.image_height
         camera_image_width = camera.image_width
+        count_pixels = camera_image_height * camera_image_width
         rays = camera.generateRays()
-        rays_origins = rays.origins
-        rays_directions = rays.directions
+        rays_origins = rays.origins.contiguous()
+        rays_directions = rays.directions.contiguous()
+        # Keep any contiguous copies alive across the native pointer call.
+        surfel_buffers = tuple(
+            tensor.contiguous()
+            for tensor in (
+                surfels_positions,
+                surfels_scales,
+                surfels_quaternions,
+                surfels_opacities,
+                surfels_radiances,
+                surfels_emissives,
+                surfels_albedos,
+                surfels_roughnesses,
+                surfels_metallics,
+            )
+        )
 
         pixels_albedos = torch.zeros(
-            (camera.image_height * camera.image_width, 3),
+            (count_pixels, 3),
             dtype=torch.float32,
             device="cuda",
         )
         pixels_rendering_radiances = torch.zeros(
-            (camera.image_height * camera.image_width, 3),
+            (count_pixels, 3),
             dtype=torch.float32,
             device="cuda",
         )
+        # One RGB BaseColor diagonal in legacy mode. Fixed mode also stores
+        # one RGB derivative for each of Roughness and Metallic.
+        derivative_shape = (count_pixels, 3, 3) if fixed_proposal else (count_pixels, 3)
         d_pixels_rendering_radiances_d_P = torch.zeros(
-            (camera.image_height * camera.image_width, 3),
+            derivative_shape,
             dtype=torch.float32,
             device="cuda",
         )
@@ -509,38 +533,25 @@ class EAG_OptiX_singlebounce(torch.autograd.Function):
             camera_image_width,
             spp,
             # [input - surfels]
-            surfels_positions.contiguous().data_ptr(),
-            surfels_scales.contiguous().data_ptr(),
-            surfels_quaternions.contiguous().data_ptr(),
-            surfels_opacities.contiguous().data_ptr(),
-            surfels_radiances.contiguous().data_ptr(),
-            surfels_emissives.contiguous().data_ptr(),
-            surfels_albedos.contiguous().data_ptr(),
-            surfels_roughnesses.contiguous().data_ptr(),
-            surfels_metallics.contiguous().data_ptr(),
+            *(tensor.data_ptr() for tensor in surfel_buffers),
             # [input - rays]
-            rays_origins.contiguous().data_ptr(),
-            rays_directions.contiguous().data_ptr(),
+            rays_origins.data_ptr(),
+            rays_directions.data_ptr(),
             # [output - results]
             pixels_albedos.contiguous().data_ptr(),
             pixels_rendering_radiances.contiguous().data_ptr(),
             d_pixels_rendering_radiances_d_P.contiguous().data_ptr(),
+            fixed_proposal,
         )
         time_end = time.perf_counter()
         time_duration = time_end - time_start
 
         ctx.camera_image_height = camera_image_height
         ctx.camera_image_width = camera_image_width
-        ctx.spp = spp
+        ctx.fixed_proposal = fixed_proposal
         ctx.sample_renderer = sample_renderer
         ctx.save_for_backward(
-            surfels_positions,
-            surfels_scales,
-            surfels_quaternions,
-            surfels_opacities,
-            surfels_radiances,
-            surfels_emissives,
-            surfels_albedos,
+            *surfel_buffers,
             rays_origins,
             rays_directions,
             pixels_albedos,
@@ -563,16 +574,9 @@ class EAG_OptiX_singlebounce(torch.autograd.Function):
 
         camera_image_height = ctx.camera_image_height
         camera_image_width = ctx.camera_image_width
-        spp = ctx.spp
         sample_renderer = ctx.sample_renderer
         (
-            surfels_positions,
-            surfels_scales,
-            surfels_quaternions,
-            surfels_opacities,
-            surfels_radiances,
-            surfels_emissives,
-            surfels_albedos,
+            *surfel_buffers,
             rays_origins,
             rays_directions,
             pixels_albedos,
@@ -582,31 +586,26 @@ class EAG_OptiX_singlebounce(torch.autograd.Function):
 
         # [create outputs]
 
-        count_surfels = surfels_positions.shape[0]
-
-        d_L_d_surfels_albedos = torch.zeros(
-            (count_surfels, 3),
-            dtype=torch.float32,
-            device="cuda",
-        )
+        surfels_albedos, surfels_roughnesses, surfels_metallics = surfel_buffers[-3:]
+        d_L_d_surfels_albedos = torch.zeros_like(surfels_albedos)
+        d_L_d_surfels_roughnesses = None
+        d_L_d_surfels_metallics = None
+        if ctx.fixed_proposal:
+            d_L_d_surfels_roughnesses = torch.zeros_like(surfels_roughnesses)
+            d_L_d_surfels_metallics = torch.zeros_like(surfels_metallics)
 
         # ExLog(f"{(pixels_albedos==0.0).sum()=}")
         # ExLog(f"{(d_pixels_rendering_radiances_d_P.isnan()).sum()=}")
 
         # [call backward]
 
+        d_L_d_pixels_rendering_radiances = d_L_d_pixels_rendering_radiances.contiguous()
         sample_renderer.singlebounce_backward(
             # [numbers]
             camera_image_height,
             camera_image_width,
             # [input - surfels]
-            surfels_positions.contiguous().data_ptr(),
-            surfels_scales.contiguous().data_ptr(),
-            surfels_quaternions.contiguous().data_ptr(),
-            surfels_opacities.contiguous().data_ptr(),
-            surfels_radiances.contiguous().data_ptr(),
-            surfels_emissives.contiguous().data_ptr(),
-            surfels_albedos.contiguous().data_ptr(),
+            *(tensor.data_ptr() for tensor in surfel_buffers[:-2]),
             # [input - rays]
             rays_origins.contiguous().data_ptr(),
             rays_directions.contiguous().data_ptr(),
@@ -618,6 +617,9 @@ class EAG_OptiX_singlebounce(torch.autograd.Function):
             d_L_d_pixels_rendering_radiances.contiguous().data_ptr(),  # (WxH, 3)
             # [backward - output]
             d_L_d_surfels_albedos.contiguous().data_ptr(),
+            ctx.fixed_proposal,
+            0 if d_L_d_surfels_roughnesses is None else d_L_d_surfels_roughnesses.data_ptr(),
+            0 if d_L_d_surfels_metallics is None else d_L_d_surfels_metallics.data_ptr(),
         )
 
         # [return gradients]
@@ -628,7 +630,7 @@ class EAG_OptiX_singlebounce(torch.autograd.Function):
         #     ExLog(f"{d_L_d_pixels_rendering_radiances.isnan().sum()=}")
         #     exit()
 
-        return (
+        gradients = (
             None,  # camera: EAGCamera
             None,  # spp: int
             None,  # sample_renderer: eag_pt_tracer_optix.SampleRenderer
@@ -640,9 +642,11 @@ class EAG_OptiX_singlebounce(torch.autograd.Function):
             None,  # surfels_radiances: torch.Tensor
             None,  # surfels_emissives: torch.Tensor
             d_L_d_surfels_albedos,  # surfels_albedos: torch.Tensor
-            None,  # surfels_roughnesses: torch.Tensor
-            None,  # surfels_metallics: torch.Tensor
+            d_L_d_surfels_roughnesses,  # surfels_roughnesses: torch.Tensor
+            d_L_d_surfels_metallics,  # surfels_metallics: torch.Tensor
+            None,  # fixed_proposal: bool
         )
+        return gradients[: len(ctx.needs_input_grad)]
 
 
 # [END: add backward]
@@ -2624,6 +2628,7 @@ class EmissionAwareGaussians:
                     and tracer_config.PBR_PT_USE_RUSSIAN_ROULETTE,
                     tracer_config.PBR_PT_RR_START_BOUNCE,
                     tracer_config.PBR_PT_LIGHT_SAMPLES,
+                    tracer_config.PBR_PT_SHADOW_TMIN,
                     # [input - surfels]
                     self.positions.contiguous().data_ptr(),
                     self.scales.contiguous().data_ptr(),
@@ -2880,6 +2885,7 @@ class EmissionAwareGaussians:
             f.write(
                 f"pbr_pt_exclude_shadow_target = {tracer_config.PBR_PT_EXCLUDE_SHADOW_TARGET}\n"
             )
+            f.write(f"pbr_pt_shadow_tmin = {tracer_config.PBR_PT_SHADOW_TMIN}\n")
             f.write(
                 f"pbr_pt_use_russian_roulette = {tracer_config.PBR_PT_USE_RUSSIAN_ROULETTE}\n"
             )
@@ -3617,6 +3623,9 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
         stage = int(tracer_config.PBR_STAGE)
         if stage not in (1, 2):
             raise ValueError("PBR_STAGE must be 1 (BaseColor/Roughness) or 2 (Metallic).")
+        smooth_weight = float(tracer_config.PBR_LAMBDA_SMOOTH) if stage == 1 else 0.0
+        if not math.isfinite(smooth_weight) or smooth_weight < 0:
+            raise ValueError("PBR_LAMBDA_SMOOTH must be finite and non-negative.")
         if stage == 2:
             metallic_initial = float(tracer_config.PBR_METALLIC_STAGE2_INITIAL)
             if not 0.0 < metallic_initial < 1.0:
@@ -3641,34 +3650,95 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
              "lr": tracer_config.LEARNING_RATE_METALLIC if stage == 2 else 0.0},
         ]
         optimizer = torch.optim.Adam(params, lr=0.0)
+        device = self.positions.device
+        neighbor_edges = None
+        graph_seconds = 0.0
+        if stage == 1:
+            torch.cuda.reset_peak_memory_stats(device)
+        if smooth_weight > 0:
+            graph_start = time.perf_counter()
+            with torch.no_grad():
+                rotations = EmissionAwareGaussians.GetGaussiansRotationMatrices(
+                    self.count, self.quaternions
+                )
+                source, target, weights = build_roughness_neighbor_edges(
+                    self.positions.detach().cpu().numpy(),
+                    rotations[:, :, 2].cpu().numpy(),
+                    self.emissives.cpu().numpy(),
+                )
+            neighbor_edges = (
+                torch.as_tensor(source, dtype=torch.long, device=device),
+                torch.as_tensor(target, dtype=torch.long, device=device),
+                torch.as_tensor(weights, dtype=torch.float32, device=device),
+            )
+            graph_seconds = time.perf_counter() - graph_start
+            ExLog(f"PBR roughness graph: {len(source)} directed edges in {graph_seconds:.3f}s")
+
         sample_renderer = eag_pt_tracer_optix.SampleRenderer()
         vertices, indices = self.get_triangles_vertices_and_indices_for_optix_build_acceleration_structure()
         sample_renderer.buildAccel(vertices.shape[0], vertices.contiguous().data_ptr(),
                                     indices.shape[0], indices.contiguous().data_ptr())
+        loss_samples = []
+        camera_sequence = []
+        if stage == 1:
+            torch.cuda.synchronize(device)
+        training_start = time.perf_counter()
         for iteration in range(tracer_config.PBR_ITERATIONS):
             camera = random.choice(self.nvs_dataset.train_set_cameras)
+            if stage == 1:
+                camera_sequence.append(str(camera.name))
             if camera.gt_image_basecolor is None:
                 raise RuntimeError("PBR dataset has no BaseColor AOV.")
             pred_base, pred_rough, pred_metal = Differentiable_EAG_OptiX_materialpass(
                 camera, sample_renderer, self
             )
             mask = (camera.gt_image_depth.cuda() > 0).float() if camera.gt_image_depth is not None else torch.ones_like(pred_rough)
-            loss = torch.zeros((), device="cuda")
             if stage == 1:
                 target_base = camera.gt_image_basecolor.cuda()
                 target_rough = camera.gt_image_roughness.cuda()
-                loss = (
+                aov_loss = (
                     tracer_config.PBR_LAMBDA_BASECOLOR * F.smooth_l1_loss(pred_base * mask, target_base * mask)
                     + tracer_config.PBR_LAMBDA_ROUGHNESS * F.smooth_l1_loss(pred_rough * mask, target_rough * mask)
                 )
             else:
                 target_metal = camera.gt_image_metallic.cuda()
-                loss = tracer_config.PBR_LAMBDA_METALLIC * F.smooth_l1_loss(pred_metal * mask, target_metal * mask)
+                aov_loss = tracer_config.PBR_LAMBDA_METALLIC * F.smooth_l1_loss(pred_metal * mask, target_metal * mask)
+
+            loss = aov_loss
+            smooth_loss = None
+            if neighbor_edges is not None:
+                smooth_loss = roughness_neighbor_loss(self.roughnesses, *neighbor_edges)
+                loss = aov_loss + smooth_weight * smooth_loss
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
             if iteration % 50 == 0:
                 ExLog(f"PBR stage {stage}, iter {iteration}, loss {loss.item():.6f}")
+            if stage == 1 and (
+                iteration % 50 == 0 or iteration + 1 == tracer_config.PBR_ITERATIONS
+            ):
+                loss_samples.append({
+                    "iteration": iteration + 1,
+                    "aov_loss": aov_loss.item(),
+                    "roughness_smooth_loss": 0.0 if smooth_loss is None else smooth_loss.item(),
+                    "total_loss": loss.item(),
+                })
+        if stage == 1:
+            torch.cuda.synchronize(device)
+            metrics = {
+                "stage": stage,
+                "iterations": tracer_config.PBR_ITERATIONS,
+                "roughness_smooth_weight": smooth_weight,
+                "roughness_neighbor_edges": 0 if neighbor_edges is None else neighbor_edges[0].numel(),
+                "roughness_graph_seconds": graph_seconds,
+                "training_loop_seconds": time.perf_counter() - training_start,
+                "torch_cuda_peak_allocated_bytes": torch.cuda.max_memory_allocated(device),
+                "camera_sequence": camera_sequence,
+                "loss_samples": loss_samples,
+            }
+            (tracer_config.OUTPUT_FOLDER_PATH / "pbr-training.json").write_text(
+                json.dumps(metrics, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+            )
         output_name = "optimized-2d-gaussians_pbr_ar.ply" if stage == 1 else "optimized-2d-gaussians_pbr_arm.ply"
         self.toGaussians().savePly(tracer_config.OUTPUT_FOLDER_PATH / output_name)
 

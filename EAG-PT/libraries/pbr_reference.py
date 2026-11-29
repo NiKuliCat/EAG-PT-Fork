@@ -86,6 +86,73 @@ def eval_disney_brdf(
     return tuple(kd[i] / PI + fresnel[i] * specular_scale for i in range(3))
 
 
+def disney_brdf_material_partials(
+    normal: Vec3,
+    wi: Vec3,
+    wo: Vec3,
+    basecolor: Vec3,
+    metallic: float,
+    roughness: float,
+) -> tuple[Vec3, Vec3, Vec3]:
+    """Return the BaseColor diagonal and RGB roughness and metallic partials.
+
+    The directions are held fixed. For a fixed-proposal single-bounce sample,
+    each partial is multiplied by the incoming RGB radiance and NoL / PDF.
+    The derivative of a clamped parameter is taken as zero at the limits.
+    """
+    normal, wi, wo = _normalize(normal), _normalize(wi), _normalize(wo)
+    no_l, no_v = _dot(normal, wi), _dot(normal, wo)
+    if no_l <= 0.0 or no_v <= 0.0:
+        zero = (0.0, 0.0, 0.0)
+        return zero, zero, zero
+
+    half_vector = _normalize(_add(wi, wo))
+    no_h = max(_dot(normal, half_vector), 0.0)
+    vo_h = max(_dot(wo, half_vector), 0.0)
+    metallic_active = 0.0 < metallic < 1.0
+    roughness_active = MIN_ROUGHNESS < roughness < 1.0
+    metallic = min(max(metallic, 0.0), 1.0)
+    roughness = min(max(roughness, MIN_ROUGHNESS), 1.0)
+
+    distribution = ggx_distribution(no_h, roughness)
+    g_l, g_v = smith_g1(no_l, roughness), smith_g1(no_v, roughness)
+    specular_denominator = max(4.0 * no_l * no_v, EPSILON)
+    specular_scale = distribution * g_l * g_v / specular_denominator
+    fresnel_slope = 1.0 - max(0.0, 1.0 - vo_h) ** 5
+    color_derivative = (1.0 - metallic) / PI + fresnel_slope * metallic * specular_scale
+    d_basecolor = (color_derivative,) * 3
+    d_metallic = tuple(
+        -channel / PI + fresnel_slope * (channel - 0.04) * specular_scale
+        if metallic_active else 0.0
+        for channel in basecolor
+    )
+
+    d_specular_scale = 0.0
+    if roughness_active:
+        # Differentiate the numerator even when the denominator is clamped.
+        alpha2 = roughness**4
+        d_alpha2 = 4.0 * roughness**3
+        no_h_squared = no_h * no_h
+        ggx_term = no_h_squared * (alpha2 - 1.0) + 1.0
+        distribution_denominator = PI * ggx_term * ggx_term
+        d_distribution = d_alpha2 / max(distribution_denominator, EPSILON)
+        if distribution_denominator > EPSILON:
+            d_distribution -= distribution * (2.0 * no_h_squared * d_alpha2 / ggx_term)
+
+        k = 0.5 * roughness * roughness
+        smith_l = no_l * (1.0 - k) + k
+        smith_v = no_v * (1.0 - k) + k
+        d_g_l = -g_l * roughness * (1.0 - no_l) / smith_l if smith_l > EPSILON else 0.0
+        d_g_v = -g_v * roughness * (1.0 - no_v) / smith_v if smith_v > EPSILON else 0.0
+        d_specular_scale = (
+            d_distribution * g_l * g_v + distribution * (d_g_l * g_v + g_l * d_g_v)
+        ) / specular_denominator
+
+    f0, _ = disney_f0_kd(basecolor, metallic)
+    d_roughness = tuple(f * d_specular_scale for f in fresnel_schlick(vo_h, f0))
+    return d_basecolor, d_roughness, d_metallic
+
+
 def disney_specular_probability(basecolor: Vec3, metallic: float) -> float:
     f0, kd = disney_f0_kd(basecolor, metallic)
     denominator = luminance(f0) + luminance(kd)

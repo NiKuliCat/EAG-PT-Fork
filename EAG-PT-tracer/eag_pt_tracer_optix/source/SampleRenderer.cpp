@@ -8,6 +8,8 @@
 #include "../ptx/devicePrograms.h"
 
 #include <cuda.h>
+#include <cmath>
+#include <stdexcept>
 
 /*! \namespace osc - Optix Siggraph Course */
 namespace osc
@@ -697,8 +699,12 @@ namespace osc
       // [output - results]
       uintptr_t ptr_pixels_albedos,
       uintptr_t ptr_pixels_rendering_radiances,
-      uintptr_t ptr_d_pixels_rendering_radiances_d_P)
+      uintptr_t ptr_d_pixels_rendering_radiances_d_P,
+      bool fixed_proposal)
   {
+    if (fixed_proposal && SPP <= 0)
+      throw std::invalid_argument("Fixed-proposal singlebounce requires positive SPP");
+
     // [choose raygen]
 
     const int chosen_raygen_program = 1;
@@ -710,6 +716,7 @@ namespace osc
     launchParams.WIDTH = WIDTH;
 
     launchParams.SPP = SPP;
+    launchParams.singlebounce_fixed_proposal = fixed_proposal ? 1 : 0;
 
     // [input - surfels]
 
@@ -856,6 +863,7 @@ namespace osc
       bool use_russian_roulette,
       int rr_start_bounce,
       int light_samples,
+      float shadow_tmin,
       // [input - surfels]
       uintptr_t ptr_surfels_positions,
       uintptr_t ptr_surfels_scales,
@@ -884,6 +892,9 @@ namespace osc
       uintptr_t ptr_emission_radiances,
       uintptr_t ptr_shadow_visibilities)
   {
+    if (!std::isfinite(shadow_tmin) || shadow_tmin < 0.0f)
+      throw std::invalid_argument("P4 shadow tmin must be finite and nonnegative");
+
     // [choose raygen]
 
     const int chosen_raygen_program = 2;
@@ -904,6 +915,7 @@ namespace osc
     launchParams.pbr_pt_use_russian_roulette = use_russian_roulette ? 1 : 0;
     launchParams.pbr_pt_rr_start_bounce = rr_start_bounce;
     launchParams.pbr_pt_light_samples = light_samples;
+    launchParams.pbr_pt_shadow_tmin = shadow_tmin;
 
     // [input - surfels]
 
@@ -1098,8 +1110,14 @@ namespace osc
       // [backward - input - pytorch gradients]
       uintptr_t ptr_d_L_d_pixels_rendering_radiances,
       // [backward: output]
-      uintptr_t ptr_d_L_d_surfels_albedos)
+      uintptr_t ptr_d_L_d_surfels_albedos,
+      bool fixed_proposal,
+      uintptr_t ptr_d_L_d_surfels_roughnesses,
+      uintptr_t ptr_d_L_d_surfels_metallics)
   {
+    if (fixed_proposal && (!ptr_d_L_d_surfels_roughnesses || !ptr_d_L_d_surfels_metallics))
+      throw std::invalid_argument("Fixed-proposal backward requires roughness and metallic gradient buffers");
+
     // [choose raygen]
 
     const int chosen_raygen_program = 4;
@@ -1109,6 +1127,7 @@ namespace osc
 
     launchParams.HEIGHT = HEIGHT;
     launchParams.WIDTH = WIDTH;
+    launchParams.singlebounce_fixed_proposal = fixed_proposal ? 1 : 0;
 
     // [input - surfels]
 
@@ -1137,6 +1156,8 @@ namespace osc
     // [backward - output]
 
     launchParams.d_L_d_surfels_albedos = reinterpret_cast<float3 *>(ptr_d_L_d_surfels_albedos);
+    launchParams.d_L_d_surfels_roughnesses = reinterpret_cast<float *>(ptr_d_L_d_surfels_roughnesses);
+    launchParams.d_L_d_surfels_metallics = reinterpret_cast<float *>(ptr_d_L_d_surfels_metallics);
 
     // [load launchParams]
 

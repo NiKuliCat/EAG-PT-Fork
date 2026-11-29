@@ -1004,15 +1004,42 @@ def main(tracer_config: TracerConfig):
         # [common]
         cameras_to_render = nvs_dataset.test_set_cameras
         if tracer_config.PBR_ENABLED:
+            requested_frames = tracer_config.PBR_PT_FRAME_IDS.strip()
+            frame_ids = [0, 200]
+            if requested_frames:
+                try:
+                    frame_ids = [int(value) for value in requested_frames.split(",")]
+                except ValueError as error:
+                    raise ValueError(
+                        "PBR_PT_FRAME_IDS must be comma-separated integers."
+                    ) from error
+                if min(frame_ids) < 0 or len(set(frame_ids)) != len(frame_ids):
+                    raise ValueError(
+                        "PBR_PT_FRAME_IDS must contain unique nonnegative integers."
+                    )
             cameras_by_frame = {}
             for camera in nvs_dataset.test_set_cameras:
                 frame_name = str(camera.name).replace("\\", "/").split("/")[-1]
                 try:
-                    cameras_by_frame[int(frame_name.split("-")[0])] = camera
+                    frame_id = int(frame_name.split("-")[0])
                 except ValueError:
                     continue
-            if 0 in cameras_by_frame and 200 in cameras_by_frame:
-                cameras_to_render = [cameras_by_frame[0], cameras_by_frame[200]]
+                if (
+                    requested_frames
+                    and frame_id in frame_ids
+                    and frame_id in cameras_by_frame
+                ):
+                    raise ValueError(f"Requested PBR frame ID is ambiguous: {frame_id}")
+                cameras_by_frame[frame_id] = camera
+            missing_frames = [
+                frame_id for frame_id in frame_ids if frame_id not in cameras_by_frame
+            ]
+            if not missing_frames:
+                cameras_to_render = [cameras_by_frame[frame_id] for frame_id in frame_ids]
+            elif requested_frames:
+                raise ValueError(
+                    f"Requested PBR frames are absent from the test set: {missing_frames}"
+                )
             else:
                 ExLog(
                     "Could not resolve original frame 0/200; using first/middle test views.",

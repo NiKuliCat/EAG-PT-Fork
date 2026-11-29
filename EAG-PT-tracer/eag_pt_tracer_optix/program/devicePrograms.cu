@@ -56,6 +56,10 @@ namespace osc
 
     //------------------------------------------------------------------------------
 
+    __device__ __forceinline__ float power_heuristic(float pdf_a, float pdf_b);
+    __device__ float emitter_hit_solid_angle_pdf(
+        int surfel_id, const float2 &uv, float distance, const float3 &ray_direction);
+
     __device__ void trace_forth_with_material(
         // [input]
 
@@ -81,7 +85,8 @@ namespace osc
         int *dominant_surfel_id = nullptr,
         float2 *dominant_surfel_uv = nullptr,
         float *dominant_surfel_distance = nullptr,
-        float3 *EmissionRadiance = nullptr)
+        float3 *EmissionRadiance = nullptr,
+        float emission_bsdf_pdf = 0.0f)
     {
         // avoid surfels near camera
         float distance_to_start_tracing_ray = NEAREST_DISTANCE_TO_AVOID_FRONT_SURFELS;
@@ -186,9 +191,17 @@ namespace osc
                 Emissive += weight * optixLaunchParams.surfels_emissives[surfel_id];
                 if (EmissionRadiance != nullptr)
                 {
-                    *EmissionRadiance += weight *
-                                         optixLaunchParams.surfels_radiances[surfel_id] *
-                                         fminf(fmaxf(optixLaunchParams.surfels_emissives[surfel_id], 0.0f), 1.0f);
+                    const float emissivity = fminf(fmaxf(optixLaunchParams.surfels_emissives[surfel_id], 0.0f), 1.0f);
+                    float emission_mis = 1.0f;
+                    if (emission_bsdf_pdf > 0.0f && emissivity > 0.0f)
+                    {
+                        // Each emissive contribution competes with its own NEE proposal.
+                        const float light_pdf = emitter_hit_solid_angle_pdf(
+                            surfel_id, surfel_uv, ray_distance, ray_direction);
+                        emission_mis = power_heuristic(emission_bsdf_pdf, light_pdf);
+                    }
+                    *EmissionRadiance += weight * optixLaunchParams.surfels_radiances[surfel_id] *
+                                         emissivity * emission_mis;
                 }
                 Albedo += weight * optixLaunchParams.surfels_albedos[surfel_id];
                 if (optixLaunchParams.surfels_roughnesses != nullptr)
@@ -441,6 +454,66 @@ namespace osc
         return kd + spec;
     }
 
+    struct DisneyMaterialPartials
+    {
+        float basecolor;
+        float3 roughness;
+        float3 metallic;
+    };
+
+    __device__ __forceinline__ float smith_g1_roughness_partial(float No, float r, float G1)
+    {
+        const float k = r * r * 0.5f;
+        const float denominator = No * (1.0f - k) + k;
+        return denominator > 1.0e-6f ? -G1 * (1.0f - No) * r / denominator : 0.0f;
+    }
+
+    __device__ __forceinline__ DisneyMaterialPartials eval_disney_material_partials(
+        const float3 &normal, const float3 &wi, const float3 &wo,
+        const float3 &basecolor, float metallic, float roughness)
+    {
+        DisneyMaterialPartials partials = {0.0f, make_float3(0.0f), make_float3(0.0f)};
+        const float NoL = fmaxf(dot(normal, wi), 0.0f);
+        const float NoV = fmaxf(dot(normal, wo), 0.0f);
+        if (NoL <= 0.0f || NoV <= 0.0f)
+            return partials;
+
+        const float3 h = normalize(wi + wo);
+        const float NoH = fmaxf(dot(normal, h), 0.0f);
+        const float VoH = fmaxf(dot(wo, h), 0.0f);
+        const float x = fmaxf(0.0f, 1.0f - VoH);
+        const float fresnel_slope = 1.0f - x * x * x * x * x;
+        const float D = ggx_distribution(NoH, roughness);
+        const float G1L = smith_g1(NoL, roughness);
+        const float G1V = smith_g1(NoV, roughness);
+        const float G = G1L * G1V;
+        const float denominator = fmaxf(4.0f * NoL * NoV, 1.0e-6f);
+        const float specular_scale = D * G / denominator;
+        partials.basecolor = (1.0f - metallic) / M_PIf + metallic * fresnel_slope * specular_scale;
+        partials.metallic = -basecolor / M_PIf +
+                            (basecolor - make_float3(0.04f)) * (fresnel_slope * specular_scale);
+
+        // Directions and the proposal are held fixed. Differentiate the same
+        // roughness clamp and denominator floors used by the forward BRDF.
+        if (roughness > 0.02f && roughness < 1.0f)
+        {
+            const float a = roughness * roughness;
+            const float da2 = 4.0f * a * roughness;
+            const float NoH2 = NoH * NoH;
+            const float ggx_denom = NoH2 * (a * a - 1.0f) + 1.0f;
+            const float ggx_divisor = M_PIf * ggx_denom * ggx_denom;
+            const float d_ggx_divisor = ggx_divisor > 1.0e-7f
+                                           ? 2.0f * M_PIf * ggx_denom * NoH2 * da2
+                                           : 0.0f;
+            const float d_D = (da2 - D * d_ggx_divisor) / fmaxf(ggx_divisor, 1.0e-7f);
+            const float d_G = smith_g1_roughness_partial(NoL, roughness, G1L) * G1V +
+                              G1L * smith_g1_roughness_partial(NoV, roughness, G1V);
+            const float3 f0 = make_float3(0.04f) * (1.0f - metallic) + basecolor * metallic;
+            partials.roughness = fresnel_schlick(VoH, f0) * ((d_D * G + D * d_G) / denominator);
+        }
+        return partials;
+    }
+
     __device__ __forceinline__ float luminance(const float3 &value)
     {
         return 0.2126f * value.x + 0.7152f * value.y + 0.0722f * value.z;
@@ -586,11 +659,11 @@ namespace osc
         int source_surfel_id, int target_surfel_id,
         PerRayData &per_ray_data, uint32_t &payload_u0, uint32_t &payload_u1)
     {
-        if (maximum_distance <= MINIMAL_DISTANCE_TO_AVOID_SELF_INTERSECTION)
+        const float tmax = maximum_distance - MINIMAL_DISTANCE_TO_AVOID_SELF_INTERSECTION;
+        float tmin = optixLaunchParams.pbr_pt_shadow_tmin;
+        if (tmax <= tmin)
             return 0.0f;
         float transmittance = 1.0f;
-        float tmin = MINIMAL_DISTANCE_TO_AVOID_SELF_INTERSECTION;
-        const float tmax = maximum_distance - MINIMAL_DISTANCE_TO_AVOID_SELF_INTERSECTION;
         bool ended = false;
         while (!ended && tmin < tmax)
         {
@@ -698,6 +771,9 @@ namespace osc
         const float selection_pdf = optixLaunchParams.surfels_emissive_selection_pdfs[surfel_id];
         if (selection_pdf <= 0.0f)
             return 0.0f;
+        const float radius_squared = uv.x * uv.x + uv.y * uv.y;
+        if (radius_squared > 9.0f)
+            return 0.0f;
         float3 tangent, bitangent, light_normal;
         surfel_frame(surfel_id, tangent, bitangent, light_normal);
         const float light_cosine = fabsf(dot(light_normal, -ray_direction));
@@ -706,7 +782,7 @@ namespace osc
         const float2 scale = optixLaunchParams.surfels_scales[surfel_id];
         const float gaussian_z = 1.0f - expf(-4.5f);
         const float area_normalization = 2.0f * M_PIf * fabsf(scale.x * scale.y) * gaussian_z;
-        const float area_pdf = expf(-0.5f * (uv.x * uv.x + uv.y * uv.y)) /
+        const float area_pdf = expf(-0.5f * radius_squared) /
                                fmaxf(area_normalization, 1.0e-12f);
         return selection_pdf * area_pdf * distance * distance / light_cosine;
     }
@@ -804,6 +880,10 @@ namespace osc
 
         // to accumulate all spp
         float3 path_tracing_radiance = make_float3(0.0f, 0.0f, 0.0f);
+        const bool fixed_proposal = optixLaunchParams.singlebounce_fixed_proposal != 0;
+        float3 d_basecolor = make_float3(0.0f);
+        float3 d_roughness = make_float3(0.0f);
+        float3 d_metallic = make_float3(0.0f);
 
         // avoid nan
         if (camera_Hitcount != 0)
@@ -839,7 +919,19 @@ namespace osc
                 // 1-bounce into radiant scene
                 {
                     float probability;
-                    if (!sample_disney_brdf(
+                    if (fixed_proposal)
+                    {
+                        const float u1 = fminf(curand_uniform(&curand_state), 0.99999994f);
+                        const float phi = 2.0f * M_PIf * curand_uniform(&curand_state);
+                        const float radius = sqrtf(u1);
+                        ray_direction_incident = to_world(make_float3(
+                            radius * cosf(phi), radius * sinf(phi), sqrtf(1.0f - u1)),
+                            intersection_Normal);
+                        probability = cosine_hemisphere_pdf(intersection_Normal, ray_direction_incident);
+                        if (!isfinite(probability) || probability <= 1.0e-7f)
+                            continue;
+                    }
+                    else if (!sample_disney_brdf(
                             intersection_Normal, ray_direction_outgoing,
                             intersection_Albedo, intersection_Metallic, intersection_Roughness,
                             curand_state, ray_direction_incident, probability))
@@ -849,10 +941,18 @@ namespace osc
 
                     // previous: Albedo, Normal
                     // new: ray_direction_incident, probability
+                    const float cosine = dot(intersection_Normal, ray_direction_incident);
+                    const float pdf = fmaxf(probability, 1.0e-6f);
                     path_throughput *= eval_disney_brdf(
                         intersection_Normal, ray_direction_incident, ray_direction_outgoing,
                         intersection_Albedo, intersection_Metallic, intersection_Roughness)
-                        * dot(intersection_Normal, ray_direction_incident) / fmaxf(probability, 1.0e-6f);
+                        * cosine / pdf;
+
+                    DisneyMaterialPartials partials;
+                    if (fixed_proposal)
+                        partials = eval_disney_material_partials(
+                            intersection_Normal, ray_direction_incident, ray_direction_outgoing,
+                            intersection_Albedo, intersection_Metallic, intersection_Roughness);
 
                     // directly update the intersection values
                     trace_forth_with_material(
@@ -863,6 +963,13 @@ namespace osc
 
                     // new: Emissive, Radiance
                     path_tracing_radiance += path_throughput * intersection_Radiance;
+                    if (fixed_proposal)
+                    {
+                        const float3 incident_weight = intersection_Radiance * (cosine / pdf);
+                        d_basecolor += incident_weight * partials.basecolor;
+                        d_roughness += incident_weight * partials.roughness;
+                        d_metallic += incident_weight * partials.metallic;
+                    }
                 }
             }
 
@@ -874,7 +981,17 @@ namespace osc
 
         // return path tracing result
         optixLaunchParams.pixels_rendering_radiances[i_pixel] = path_tracing_radiance;
-        optixLaunchParams.pixels_d_rendering_radiances_d_P[i_pixel] = path_tracing_radiance;
+        if (fixed_proposal)
+        {
+            // One RGB derivative for each material attribute. BaseColor is diagonal.
+            float3 *jacobian = optixLaunchParams.pixels_d_rendering_radiances_d_P + 3 * i_pixel;
+            const float spp = static_cast<float>(optixLaunchParams.SPP);
+            jacobian[0] = d_basecolor / spp;
+            jacobian[1] = d_roughness / spp;
+            jacobian[2] = d_metallic / spp;
+        }
+        else
+            optixLaunchParams.pixels_d_rendering_radiances_d_P[i_pixel] = path_tracing_radiance;
     }
 
     extern "C" __global__ void __raygen__pathtracing()
@@ -1014,30 +1131,22 @@ namespace osc
                     float3 hit_normal, radiance, hit_basecolor;
                     float hit_roughness, hit_metallic;
                     int dominant_id;
-                    float2 dominant_uv;
                     float dominant_distance;
                     float3 hit_emission;
+                    const float emission_bsdf_pdf =
+                        (optixLaunchParams.pbr_pt_use_nee && optixLaunchParams.pbr_pt_use_mis) ? bsdf_pdf : 0.0f;
                     trace_forth_with_material(
                         surface_position, incident,
                         per_ray_data, per_ray_data_u0, per_ray_data_u1,
                         hitcount, alpha, distance, hit_normal, radiance, emissive, hit_basecolor,
                         hit_roughness, hit_metallic,
-                        &dominant_id, &dominant_uv, &dominant_distance,
-                        &hit_emission);
+                        &dominant_id, nullptr, &dominant_distance,
+                        &hit_emission, emission_bsdf_pdf);
                     if (hitcount == 0)
                         break;
 
                     if (max_component(hit_emission) > 0.0f)
-                    {
-                        float mis_weight = 1.0f;
-                        if (optixLaunchParams.pbr_pt_use_nee && optixLaunchParams.pbr_pt_use_mis)
-                        {
-                            const float light_pdf = emitter_hit_solid_angle_pdf(
-                                dominant_id, dominant_uv, dominant_distance, incident);
-                            mis_weight = power_heuristic(bsdf_pdf, light_pdf);
-                        }
-                        indirect_radiance += throughput * hit_emission * mis_weight;
-                    }
+                        indirect_radiance += throughput * hit_emission;
 
                     const float surface_distance = dominant_distance > 0.0f
                                                        ? dominant_distance
@@ -1423,209 +1532,86 @@ namespace osc
             d_L_d_pixel_radiance, d_L_d_pixel_emissive, d_L_d_pixel_alpha, d_L_d_pixel_normal, d_L_d_pixel_distance);
     }
 
-    __device__ void trace_forth_backward_singlebounce(
-        // [input]
-
+    __device__ void scatter_singlebounce_material_gradients(
         const float3 &ray_origin, const float3 &ray_direction,
-
-        PerRayData per_ray_data,
-        uint32_t &per_ray_data_u0,
-        uint32_t &per_ray_data_u1,
-
-        // [output]
-
-        int &Hitcount,
-        float &Alpha,
-
-        float &Distance,
-        float3 &Normal,
-
-        float3 &Radiance,
-        float &Emissive,
-        float3 &Albedo,
-
-        // [backward input]
-        const float3 &backward_pixel_albedo,
-        const float3 &backward_pixel_rendering_radiance,
-        const float3 &backward_d_pixel_rendering_radiance_d_P,
-
-        const float3 &d_L_d_pixel_rendering_radiance)
+        PerRayData &per_ray_data, uint32_t &payload0, uint32_t &payload1,
+        bool fixed_proposal, const float3 &d_basecolor, float d_roughness, float d_metallic)
     {
-        // avoid surfels near camera
-        float distance_to_start_tracing_ray = NEAREST_DISTANCE_TO_AVOID_FRONT_SURFELS;
+        float tmin = NEAREST_DISTANCE_TO_AVOID_FRONT_SURFELS;
+        float transmittance = 1.0f;
+        int hitcount = 0;
 
-        Hitcount = 0;
-        float Transmittance = 1.0f;
-        float Transmittance_tobe = 1.0f;
-
-        Distance = 0.0f;
-        Normal = make_float3(0.0f, 0.0f, 0.0f);
-
-        Radiance = make_float3(0.0f, 0.0f, 0.0f);
-        Emissive = 0.0f;
-        Albedo = make_float3(0.0f, 0.0f, 0.0f);
-
-        // tracing (0-bounce) along the ray
-        while (1)
+        while (true)
         {
-            // initialized chunk buffer
-            for (int i = 0; i < ANYHIT_CHUNK_BUFFER_SIZE; i++)
+            for (int i = 0; i < ANYHIT_CHUNK_BUFFER_SIZE; ++i)
                 per_ray_data.buffer[i].distance = SCENE_MAX_DISTANCE;
 
-            // trace a chunk and collect next k closest intersected surfels along the ray
             optixTrace(optixLaunchParams.traversable,
-                       ray_origin,
-                       ray_direction,
-                       distance_to_start_tracing_ray, // tmin
-                       SCENE_MAX_DISTANCE,            // tmax
-                       0.0f,                          // rayTime
-                       OptixVisibilityMask(255),
-                       OPTIX_RAY_FLAG_NONE, // OPTIX_RAY_FLAG_NONE,
-                       0,                   // SBT offset
-                       0,                   // SBT stride
-                       0,                   // missSBTIndex
-                       per_ray_data_u0, per_ray_data_u1);
+                       ray_origin, ray_direction, tmin, SCENE_MAX_DISTANCE,
+                       0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_NONE,
+                       0, 0, 0, payload0, payload1);
 
-            // accumulate the chunk
-            for (int i_surfel_in_chunk = 0; i_surfel_in_chunk < ANYHIT_CHUNK_BUFFER_SIZE; ++i_surfel_in_chunk)
+            for (int i = 0; i < ANYHIT_CHUNK_BUFFER_SIZE; ++i)
             {
-                // [get per_ray_data from buffer]
+                const IntersectionInfo &hit = per_ray_data.buffer[i];
+                if (hit.distance == SCENE_MAX_DISTANCE)
+                    return;
 
-                const float ray_distance = per_ray_data.buffer[i_surfel_in_chunk].distance;
-                if (ray_distance == SCENE_MAX_DISTANCE)
-                    break;
-                // this already includes the condition of hitcount == 0
+                const int surfel_id = hit.surfel_id;
+                const float2 uv = hit.surfel_uv;
+                const float gaussian_value = exp(-0.5f * (uv.x * uv.x + uv.y * uv.y));
+                const float eta = optixLaunchParams.surfels_opacities[surfel_id] * gaussian_value;
+                const float weight = transmittance * eta;
 
-                const int surfel_id = per_ray_data.buffer[i_surfel_in_chunk].surfel_id;
-                const float2 surfel_uv = per_ray_data.buffer[i_surfel_in_chunk].surfel_uv;
+                // Match the camera accumulator in fixed-proposal mode.
+                if (fixed_proposal && weight < 1.0e-6f)
+                    continue;
 
-                // [get surfel properties by surfel_id]
+                const float next_transmittance = transmittance * (1.0f - eta);
+                if (next_transmittance < TRANSMITTANCE_THRESHOLD)
+                    return;
 
-                const float surfel_opacity = optixLaunchParams.surfels_opacities[surfel_id];
-                const float4 surfel_quaternion = optixLaunchParams.surfels_quaternions[surfel_id];
-                const float2 surfel_scale = optixLaunchParams.surfels_scales[surfel_id];
-                const float3 surfel_position = optixLaunchParams.surfels_positions[surfel_id];
+                float3 &surfel_gradient = optixLaunchParams.d_L_d_surfels_albedos[surfel_id];
+                atomicAdd(&surfel_gradient.x, weight * d_basecolor.x);
+                atomicAdd(&surfel_gradient.y, weight * d_basecolor.y);
+                atomicAdd(&surfel_gradient.z, weight * d_basecolor.z);
+                if (fixed_proposal)
+                {
+                    atomicAdd(&optixLaunchParams.d_L_d_surfels_roughnesses[surfel_id], weight * d_roughness);
+                    atomicAdd(&optixLaunchParams.d_L_d_surfels_metallics[surfel_id], weight * d_metallic);
+                }
 
-                // normal
-
-                const float surfel_quaternion_r = surfel_quaternion.x;
-                const float surfel_quaternion_x = surfel_quaternion.y;
-                const float surfel_quaternion_y = surfel_quaternion.z;
-                const float surfel_quaternion_z = surfel_quaternion.w;
-
-                // the first column, tu
-                float3 surfel_tu = make_float3(1.0f - 2.0f * (surfel_quaternion_y * surfel_quaternion_y + surfel_quaternion_z * surfel_quaternion_z),
-                                               2.0f * (surfel_quaternion_x * surfel_quaternion_y + surfel_quaternion_r * surfel_quaternion_z),
-                                               2.0f * (surfel_quaternion_x * surfel_quaternion_z - surfel_quaternion_r * surfel_quaternion_y));
-                // the third column, tv
-                float3 surfel_tv = make_float3(2.0f * (surfel_quaternion_x * surfel_quaternion_y - surfel_quaternion_r * surfel_quaternion_z),
-                                               1.0f - 2.0f * (surfel_quaternion_x * surfel_quaternion_x + surfel_quaternion_z * surfel_quaternion_z),
-                                               2.0f * (surfel_quaternion_y * surfel_quaternion_z + surfel_quaternion_r * surfel_quaternion_x));
-                // the third column, n
-                float3 surfel_normal = make_float3(2.0f * (surfel_quaternion_x * surfel_quaternion_z + surfel_quaternion_r * surfel_quaternion_y),
-                                                   2.0f * (surfel_quaternion_y * surfel_quaternion_z - surfel_quaternion_r * surfel_quaternion_x),
-                                                   1.0f - 2.0f * (surfel_quaternion_x * surfel_quaternion_x + surfel_quaternion_y * surfel_quaternion_y));
-
-                // [accumulate start]
-
-                const float gaussian_value = exp(-0.5f * (surfel_uv.x * surfel_uv.x + surfel_uv.y * surfel_uv.y));
-                const float eta = surfel_opacity * gaussian_value;
-                const float weight = Transmittance * eta;
-
-                Transmittance_tobe = Transmittance * (1.0f - eta);
-                if (Transmittance_tobe < TRANSMITTANCE_THRESHOLD)
-                    break;
-
-                // this is the distance from the ray_origin_safe
-                Distance += weight * ray_distance;
-                Normal += weight * ((dot(surfel_normal, ray_direction) > 0.0f) ? -surfel_normal : surfel_normal);
-
-                Radiance += weight * optixLaunchParams.surfels_radiances[surfel_id];
-                Emissive += weight * optixLaunchParams.surfels_emissives[surfel_id];
-                Albedo += weight * optixLaunchParams.surfels_albedos[surfel_id];
-
-                // [backward start]
-
-                const float d_P_d_albedo = weight;
-                const float3 d_L_d_albedo = d_L_d_pixel_rendering_radiance * backward_d_pixel_rendering_radiance_d_P * d_P_d_albedo;
-
-                atomicAdd(&optixLaunchParams.d_L_d_surfels_albedos[surfel_id].x, d_L_d_albedo.x);
-                atomicAdd(&optixLaunchParams.d_L_d_surfels_albedos[surfel_id].y, d_L_d_albedo.y);
-                atomicAdd(&optixLaunchParams.d_L_d_surfels_albedos[surfel_id].z, d_L_d_albedo.z);
-
-                // [accumulate end]
-
-                Hitcount++;
-                if (Hitcount >= MAXIMAL_HITCOUNT_ALONG_THE_RAY)
-                    break;
-
-                Transmittance = Transmittance_tobe;
+                if (++hitcount >= MAXIMAL_HITCOUNT_ALONG_THE_RAY)
+                    return;
+                transmittance = next_transmittance;
             }
 
-            // break again to end the trace_forth(); previous break only end the chunk
-            if ((per_ray_data.buffer[ANYHIT_CHUNK_BUFFER_SIZE - 1].distance == SCENE_MAX_DISTANCE) || (Transmittance_tobe < TRANSMITTANCE_THRESHOLD) || (Hitcount >= MAXIMAL_HITCOUNT_ALONG_THE_RAY))
-                break;
-
-            // update tmin for tracing next chunk
-            distance_to_start_tracing_ray = per_ray_data.buffer[ANYHIT_CHUNK_BUFFER_SIZE - 1].distance + MINIMAL_DISTANCE_TO_AVOID_SELF_INTERSECTION;
+            tmin = per_ray_data.buffer[ANYHIT_CHUNK_BUFFER_SIZE - 1].distance + MINIMAL_DISTANCE_TO_AVOID_SELF_INTERSECTION;
         }
-
-        Alpha = 1.0f - Transmittance;
     }
 
     extern "C" __global__ void __raygen__singlebounce_backward()
     {
-        // [get ids of the current thread]
-
-        const uint3 launchIndex = optixGetLaunchIndex();
-
-        const int i_pixel = launchIndex.y * optixLaunchParams.WIDTH + launchIndex.x;
-
-        // if (i_pixel == 0)
-        // {
-        //     printf("[DEBUG] calling __raygen__0bounce()\n");
-        // }
-
-        // [prepare and share a single chunk buffer for anyhit through a pixel]
+        const uint3 launch_index = optixGetLaunchIndex();
+        const int i_pixel = launch_index.y * optixLaunchParams.WIDTH + launch_index.x;
 
         PerRayData per_ray_data;
         IntersectionInfo buffer[ANYHIT_CHUNK_BUFFER_SIZE];
         per_ray_data.buffer = buffer;
+        uint32_t payload0, payload1;
+        packPointer(&per_ray_data, payload0, payload1);
 
-        uint32_t per_ray_data_u0, per_ray_data_u1;
-        packPointer(&per_ray_data, per_ray_data_u0, per_ray_data_u1);
+        const bool fixed_proposal = optixLaunchParams.singlebounce_fixed_proposal != 0;
+        const float3 upstream = optixLaunchParams.d_L_d_pixels_rendering_radiances[i_pixel];
+        const float3 *jacobian = optixLaunchParams.backward_pixels_d_rendering_radiances_d_P
+                               + i_pixel * (fixed_proposal ? 3 : 1);
 
-        // [get camera origin and direction]
-
-        const float3 camera_ray_origin = optixLaunchParams.rays_origins[i_pixel];
-        const float3 camera_ray_direction = optixLaunchParams.rays_directions[i_pixel];
-
-        // [backward input]
-
-        const float3 backward_pixel_albedo = optixLaunchParams.backward_pixels_albedos[i_pixel];
-        const float3 backward_pixel_rendering_radiance = optixLaunchParams.backward_pixels_rendering_radiances[i_pixel];
-        const float3 backward_d_pixel_rendering_radiance_d_P = optixLaunchParams.backward_pixels_d_rendering_radiances_d_P[i_pixel];
-
-        const float3 d_L_d_pixel_rendering_radiance = optixLaunchParams.d_L_d_pixels_rendering_radiances[i_pixel];
-
-        // [shoot rays from camera and use trace_forth() once for all paths]
-
-        int camera_Hitcount;
-        float camera_Alpha;
-
-        float camera_Distance;
-        float3 camera_Normal;
-
-        float3 camera_Radiance;
-        float camera_Emissive;
-        float3 camera_Albedo;
-
-        trace_forth_backward_singlebounce(
-            camera_ray_origin, camera_ray_direction,
-            per_ray_data, per_ray_data_u0, per_ray_data_u1,
-            camera_Hitcount, camera_Alpha, camera_Distance, camera_Normal, camera_Radiance, camera_Emissive, camera_Albedo,
-            // [backward]
-            backward_pixel_albedo, backward_pixel_rendering_radiance, backward_d_pixel_rendering_radiance_d_P, d_L_d_pixel_rendering_radiance);
+        scatter_singlebounce_material_gradients(
+            optixLaunchParams.rays_origins[i_pixel], optixLaunchParams.rays_directions[i_pixel],
+            per_ray_data, payload0, payload1, fixed_proposal,
+            upstream * jacobian[0],
+            fixed_proposal ? dot(upstream, jacobian[1]) : 0.0f,
+            fixed_proposal ? dot(upstream, jacobian[2]) : 0.0f);
     }
 
     extern "C" __global__ void __anyhit__ah()

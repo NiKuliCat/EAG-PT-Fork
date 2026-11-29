@@ -13,6 +13,8 @@ OUTPUT_SUFFIX="${6:-pbr-p4-spp${SPP}-bounce${BOUNCE_LIMIT}-scenario${SCENARIO}}"
 EXCLUDE_SHADOW_SOURCE="${7:-true}"
 EXCLUDE_SHADOW_TARGET="${8:-true}"
 USE_RUSSIAN_ROULETTE="${9:-false}"
+SHADOW_TMIN="${10:-0.00001}"
+FRAME_IDS="${11:-}"
 
 GIT_COMMIT="$(git rev-parse HEAD)"
 GIT_STATUS="$(git status --short)"
@@ -53,6 +55,8 @@ mkdir -p logs
   echo "exclude_shadow_source=${EXCLUDE_SHADOW_SOURCE}"
   echo "exclude_shadow_target=${EXCLUDE_SHADOW_TARGET}"
   echo "use_russian_roulette=${USE_RUSSIAN_ROULETTE}"
+  echo "shadow_tmin=${SHADOW_TMIN}"
+  echo "requested_frame_ids=${FRAME_IDS}"
   nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
   nvcc --version
   python --version
@@ -72,6 +76,8 @@ python editing-and-rendering.py \
   --PBR_PT_USE_MIS true \
   --PBR_PT_EXCLUDE_SHADOW_SOURCE "${EXCLUDE_SHADOW_SOURCE}" \
   --PBR_PT_EXCLUDE_SHADOW_TARGET "${EXCLUDE_SHADOW_TARGET}" \
+  --PBR_PT_SHADOW_TMIN "${SHADOW_TMIN}" \
+  --PBR_PT_FRAME_IDS "${FRAME_IDS}" \
   --PBR_PT_USE_RUSSIAN_ROULETTE "${USE_RUSSIAN_ROULETTE}" \
   --PBR_PT_RR_START_BOUNCE 3 \
   --PBR_PT_LIGHT_SAMPLES 1 \
@@ -82,6 +88,12 @@ python editing-and-rendering.py \
   --PBR_PT_RENDER_PATH_TRACING true \
   --OUTPUT_FOLDER_SUFFIX "${OUTPUT_SUFFIX}" \
   2>&1 | tee -a "${LOG_PATH}"
+
+RECORDS_PATH="${OUTPUT_PATH}/2-pathtracing-spp${SPP}/_records.py"
+if [[ ! -s "${RECORDS_PATH}" ]]; then
+  echo "P4 renderer did not produce ${RECORDS_PATH}" >&2
+  exit 1
+fi
 
 if grep -Ei '(^|[^[:alpha:]])(nan|inf)([^[:alpha:]]|$)|cuda error|optix.*error|traceback' \
   "${LOG_PATH}"; then

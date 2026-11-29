@@ -18,6 +18,7 @@ namespace osc
 
         int SPP;          // for reflection and emission
         int BOUNCE_LIMIT; // for emission
+        int singlebounce_fixed_proposal;
         int pbr_pt_use_disney_sampling;
         int pbr_pt_use_nee;
         int pbr_pt_use_mis;
@@ -26,6 +27,7 @@ namespace osc
         int pbr_pt_use_russian_roulette;
         int pbr_pt_rr_start_bounce;
         int pbr_pt_light_samples;
+        float pbr_pt_shadow_tmin;
 
         // [input - surfels]
 
@@ -73,6 +75,8 @@ namespace osc
         float3 *pixels_indirect_radiances;
         float3 *pixels_emission_radiances;
         float *pixels_shadow_visibilities;
+        // Fixed proposal stores three float3 values per pixel: BaseColor diagonal,
+        // Roughness, and Metallic derivatives. Legacy singlebounce stores one.
         float3 *pixels_d_rendering_radiances_d_P;
 
         // [backward input - no bounce]

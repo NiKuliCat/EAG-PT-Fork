@@ -1,4 +1,5 @@
 import pathlib, datetime, zoneinfo, argparse
+import math
 
 from libraries.utilities import ExLog
 
@@ -65,7 +66,7 @@ class TracerConfig(BaseConfig):
         self.PBR_LAMBDA_ROUGHNESS: float = 0.5
         self.PBR_LAMBDA_METALLIC: float = 1.0
         self.PBR_LAMBDA_RENDER: float = 0.1
-        self.PBR_LAMBDA_SMOOTH: float = 0.05
+        self.PBR_LAMBDA_SMOOTH: float = 0.0
 
         # [PBR path tracing]
         self.PBR_PT_USE_DISNEY_SAMPLING: bool = True
@@ -73,6 +74,7 @@ class TracerConfig(BaseConfig):
         self.PBR_PT_USE_MIS: bool = True
         self.PBR_PT_EXCLUDE_SHADOW_SOURCE: bool = True
         self.PBR_PT_EXCLUDE_SHADOW_TARGET: bool = True
+        self.PBR_PT_SHADOW_TMIN: float = 1.0e-5
         self.PBR_PT_USE_RUSSIAN_ROULETTE: bool = True
         self.PBR_PT_RR_START_BOUNCE: int = 3
         self.PBR_PT_LIGHT_SAMPLES: int = 1
@@ -80,6 +82,7 @@ class TracerConfig(BaseConfig):
         self.PBR_PT_SAVE_DECOMPOSITION: bool = True
         self.PBR_PT_SPP: int = 1024
         self.PBR_PT_BOUNCE_LIMIT: int = 7
+        self.PBR_PT_FRAME_IDS: str = ""
         self.PBR_PT_RENDER_NOBOUNCE: bool = True
         self.PBR_PT_RENDER_SINGLEBOUNCE: bool = True
         self.PBR_PT_RENDER_PATH_TRACING: bool = True
@@ -183,6 +186,9 @@ class TracerConfig(BaseConfig):
         super().__init__(parser=parser)
 
     def process(self):
+        if not math.isfinite(self.PBR_PT_SHADOW_TMIN) or self.PBR_PT_SHADOW_TMIN < 0.0:
+            raise ValueError("PBR_PT_SHADOW_TMIN must be finite and nonnegative.")
+
         # [time]
 
         self.TIME_PREFIX_STR = datetime.datetime.now(

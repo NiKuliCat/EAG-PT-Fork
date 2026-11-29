@@ -1,10 +1,10 @@
 # EAG-PT-PBR P4 实现与实验衔接
 
-## 实现状态
+## 初始实现状态（历史记录）
 
 本次代码在 `d8c6e6a` 基线上实现 P4 renderer，不需要重新训练 Stage 0、Stage 1 或 Stage 2。
 
-当前 Linux/Windows 代码基线为：
+初始端点修复使用以下版本。
 
 ```text
 功能基线：2ec8b45
@@ -53,7 +53,7 @@ decomposition error：约 6e-8
 
 实验性提交 `0966990` 将 shadow ray 两端 margin 改为接近 `0.2`，结果 16 SPP/7 bounce 去噪 PSNR 降至 `5.70 dB`，已由 `bfde8f5` 回退。后续禁止再次采用全局 `0.2` shadow margin。
 
-Windows 仅完成 Python 测试和静态检查。OptiX/CUDA 编译与数值结果必须在 Linux 验证。
+这一轮在 Windows 完成了 Python 测试和静态检查。后续 Linux 实测见本文末尾的 Kitchen 已验收基线。
 
 ## 固定输入
 
@@ -249,7 +249,7 @@ git diff --check：通过
 CUDA/OptiX 编译与数值实验：Linux 待验证
 ```
 
-## 后续实现任务
+## 端点消融后的诊断计划（历史记录）
 
 source/target 排除消融完成后，再逐项处理，不能与本轮混合：
 
@@ -277,3 +277,106 @@ source/target 排除消融完成后，再逐项处理，不能与本轮混合：
 - `nobounce` 回归结果与 P3 基线一致。
 
 P4 通过后再实施材质邻域平滑、singlebounce roughness/metallic backward 和 PBR render loss。
+
+## Kitchen 已验收基线与下一步计划（2026-11-29）
+
+Kitchen 的 A8 在帧 0 和 200 完成了图像质量、改灯和 P3 兼容性验收。使用同一份 Stage 2 PLY、`tmin=0.01`、7 bounce、NEE/MIS 开启、RR 关闭。
+
+| 验收项 | Linux 实测 |
+|---|---|
+| 64 SPP，帧 0 | 原始 PSNR 22.68 dB，去噪 PSNR 38.13 dB，22.61 s |
+| 1024 SPP，帧 0 / 200 | 去噪 PSNR 38.29 / 38.17 dB，平均 38.23 dB |
+| 改灯，场景 0 / 900 / 901 | 关灯输出为零，暖光渲染变化，三个材质 pass 逐像素一致 |
+| P3 `d8c6e6a` 0-bounce | 两帧七个缓冲区逐值一致 |
+
+1024 SPP 的运行名为 `pbr-p4-20261129-173748-a8-tmin0p01-1024spp-184500`。原验收使用 `cf24984` 加 Linux 结果目录中的 `a8-cf24984.patch`，并通过 `EAG_P4_DIAG_SHADOW_TMIN=0.01` 显式配置。`0.01` 是根据这两个 Kitchen 视角选出的场景距离。新视角和其他场景的证据需单独记录。
+
+### 本批次交付
+
+1. **固化 A8 评估基线。** 接入逐发光 Gaussian 的 BSDF 命中 MIS 权重及 3σ PDF 范围检查。把阴影源端起点接入 Python、C++ 和 OptiX，记录实际参数。Kitchen 固定复现实验显式使用 `0.01`。验证入口支持帧号列表，指定帧号缺失时报错。Linux 先复跑帧 0 / 200 的 16 / 64 SPP，再补未参与调参的 Kitchen 测试视角，并执行 CUDA import、forward、backward 和有限值 smoke 检查。
+2. **Stage 1 Roughness 平滑对照。** 用同一份 Stage 0 PLY、训练切分、相机采样种子和迭代预算分别跑 AOV-only 与 AOV + Roughness 平滑。基于固定几何预计算稀疏邻接，用距离和法向筛选相邻表面。先用 20–50 步检查训练和显存，再各跑 400 步。记录留出视角的 Roughness MAE、区域内波动和边界误差，同时记录 BaseColor MAE、耗时和显存。通过后再考虑 Metallic 平滑。
+
+第二合成场景先核验 PBR AOV、相机、Stage 2 PLY 和配套重光照 GT。后续单独验证 `singlebounce` 的 BaseColor、Roughness、Metallic 梯度，再接入 PBR 渲染损失。每轮使用同一份已验证的 A8 配置做重光照评估。
+
+### 正式 A8 的 Linux 回归入口
+
+在 `EAG-PT-Fork/` 目录激活现有 `EAG-PT` 环境，用当前代码重编 tracer。下面的架构参数适用于此前验收使用的 RTX 4090。
+
+```bash
+conda activate EAG-PT
+(
+  cd EAG-PT-tracer &&
+  TORCH_CUDA_ARCH_LIST=8.9 python -m pip install . -v --no-build-isolation \
+    --force-reinstall --no-deps --no-cache-dir
+)
+cd EAG-PT
+python -m _scripts.pbr_materialpass_smoke
+```
+
+第 10、11 个脚本参数分别是阴影源端起点和可选的测试帧号列表。`0.01` 通过正式参数 `PBR_PT_SHADOW_TMIN` 传递，`_records.py` 记录实际配置及帧号。按完整验收条件核对渲染结果，独立帧用于检查偏差和遮挡细节。
+
+```bash
+dataset=data/dataset-kitchen
+stage2=_output/pbr-stage2-full/optimized-2d-gaussians_pbr_arm.ply
+tag=$(date +%Y%m%d-%H%M%S)
+
+(
+  set -e
+  for spp in 16 64; do
+    bash _scripts/pbr-p4-validation.sh "$dataset" "$stage2" \
+      "$spp" 7 0 "pbr-a8-replay-${spp}spp-${tag}" true true false 0.01 0,200
+  done
+
+  bash _scripts/pbr-p4-validation.sh "$dataset" "$stage2" \
+    16 7 0 "pbr-a8-heldout-${tag}" true true false 0.01 40,120,240,320
+)
+```
+
+### Stage 1 平滑对照入口
+
+在 `EAG-PT/` 中把 `stage0` 设为这份 Kitchen 数据对应的 Stage 0 几何和辐射 PLY。短跑通过后用新输出名执行正式对照。两组都使用相同的输入和训练步骤，AOV-only 权重为 `0`，平滑组权重为 `0.05`。
+
+```bash
+stage0='_output/<Stage 0 运行目录>/<checkpoint>.ply'
+tag=$(date +%Y%m%d-%H%M%S)
+bash _scripts/pbr-stage1-comparison.sh data/dataset-kitchen "$stage0" \
+  30 "kitchen-stage1-smoke-${tag}" 0.05 40,120,240,320 &&
+bash _scripts/pbr-stage1-comparison.sh data/dataset-kitchen "$stage0" \
+  400 "kitchen-stage1-full-${tag}" 0.05 40,120,240,320
+```
+
+每组保存 PLY 和 `pbr-training.json`，对照入口保存留出视角的 `comparison.json`。`roughness_flat_gradient_mae` 衡量平坦区域相邻像素 Roughness 差值的误差，边界与内部 MAE 使用同一套 GT 区域掩码。训练峰值显存采用 PyTorch 分配统计。
+
+### 本批次 Linux 实测结果（2026-11-29）
+
+正式 A8 完成 OptiX 材质 pass 的单 Gaussian forward/backward smoke。Kitchen 帧 0 和 200 的 64 SPP 回放使用 `PBR_PT_SHADOW_TMIN=0.01`。两帧原始 PSNR 为 22.68 / 24.16 dB，去噪 PSNR 为 38.13 / 37.37 dB，分解误差为 `6.16e-8` / `5.21e-8`，与临时 A8 的记录逐值一致。独立视角的两组 `tmin` 指标待补记。
+
+Stage 1 的 400 步对照使用 `_output/pbr-stage0-full/iter30000-plys/optimized-2d-gaussians.ply`，评估帧为 `0040-0045`、`0120-0045`、`0240-0045`、`0320-0045`。`0.05` 和 `0.01` 的结果分别位于 `_output/kitchen-stage1-full-20261129-203032/comparison.json` 和 `_output/kitchen-stage1-smooth001-20261129-203615/comparison.json`。两次 AOV-only 的误差在报告精度下相同，表中使用首次对照的训练耗时。
+
+| 指标 | AOV-only | 平滑权重 0.05 | 平滑权重 0.01 |
+|---|---:|---:|---:|
+| BaseColor 线性 MAE | 0.008807 | 0.008807 | 0.008807 |
+| Roughness 整体 MAE | 0.009227 | 0.009370 | 0.009176 |
+| Roughness 边界 MAE | 0.042128 | 0.045245 | 0.043478 |
+| Roughness 内部 MAE | 0.007792 | 0.007805 | 0.007680 |
+| Roughness 平坦区梯度 MAE | 0.000898 | 0.000803 | 0.000792 |
+| 训练循环耗时 | 16.51 s | 16.63 s | 16.66 s |
+| PyTorch CUDA 峰值分配 | 178.3 MiB | 192.5 MiB | 192.5 MiB |
+
+两组平滑都构建了 322,788 条邻接边，用时 0.22 / 0.21 s。相对 AOV-only，`0.05` 的平坦区梯度 MAE 下降约 10.6%，边界 MAE 上升约 7.4%，整体 MAE 上升约 1.5%。`0.01` 的平坦区梯度 MAE 下降约 11.8%，内部 MAE 下降约 1.4%，整体 MAE 下降约 0.6%，边界 MAE 仍上升约 3.2%。
+
+后续渲染损失对照以 AOV-only 为训练基线，`0.01` 作为平滑候选，`0.05` 作为权重消融。下一步先固定单反弹的采样方向和采样 PDF，对 BaseColor、Roughness、Metallic 分别做有限差分验证，再验证 OptiX backward。新的材质平滑实验优先检查材质边界附近的邻接权重。
+
+### 单反弹材质梯度验证
+
+通过 `Differentiable_EAG_OptiX_singlebounce(..., fixed_proposal=True)` 启用验证路径。每个像素使用可重放的余弦半球采样，固定几何、入射辐亮度、采样方向及 PDF。CPU 参考先用中心有限差分验证 Disney BRDF 的 BaseColor RGB、Roughness 和 Metallic 五个分量。OptiX 再用一个接收面、一个发光面和一个相机像素验证完整的 forward/backward，包括从像素梯度经 Gaussian 混合权重回传到接收面。发光面用固定辐亮度供光，它的三个材质属性梯度应为零。
+
+在 Linux 重建 OptiX 扩展并激活 `EAG-PT` 环境后，从仓库的 `EAG-PT/` 目录执行下面三条检查命令。
+
+```bash
+python -m unittest discover -s tests -v
+python -m _scripts.pbr_materialpass_smoke
+python -m _scripts.pbr_singlebounce_gradient_smoke
+```
+
+单反弹检查使用 256 SPP 和 `0.002` 的有限差分步长，接收面的比较容差为 `rtol=0.02`、`atol=3e-4`。CPU 参考测试已通过，OptiX 数值与扩展构建待 Linux 实测。GPU 验证通过后，从 Kitchen 的 AOV-only checkpoint 启动小规模渲染损失对照，记录留出视角的渲染和材质指标。

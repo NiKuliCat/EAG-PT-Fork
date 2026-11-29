@@ -9,6 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from libraries.pbr_reference import (  # noqa: E402
     build_emitter_cdf,
     cosine_hemisphere_pdf,
+    disney_brdf_material_partials,
     disney_f0_kd,
     disney_mixture_pdf,
     eval_disney_brdf,
@@ -36,6 +37,73 @@ class PbrReferenceTests(unittest.TestCase):
             )
             self.assertTrue(all(math.isfinite(channel) for channel in value))
             self.assertTrue(all(channel >= 0.0 for channel in value))
+
+    def test_fixed_singlebounce_material_partials_match_central_differences(self):
+        normal = (0.0, 0.0, 1.0)
+        wo = (-0.2, 0.3, math.sqrt(0.87))
+        samples = (
+            ((0.2, -0.35, math.sqrt(0.8375)), (1.4, 0.3, 0.6), 0.21),
+            ((-0.45, 0.15, math.sqrt(0.775)), (0.2, 1.8, 0.4), 0.27),
+        )
+
+        def render(parameters):
+            reflected = [0.0, 0.0, 0.0]
+            for wi, incident, pdf in samples:
+                brdf = eval_disney_brdf(normal, wi, wo, parameters[:3], *parameters[3:])
+                for channel in range(3):
+                    reflected[channel] += brdf[channel] * incident[channel] * wi[2] / pdf
+            return reflected
+
+        for metallic, roughness in ((0.1, 0.08), (0.55, 0.35), (0.91, 0.75)):
+            parameters = (0.7, 0.22, 0.48, metallic, roughness)
+            jacobian = [[0.0] * 3 for _ in parameters]
+            for wi, incident, pdf in samples:
+                color, rough, metal = disney_brdf_material_partials(
+                    normal, wi, wo, parameters[:3], metallic, roughness
+                )
+                for channel in range(3):
+                    weight = incident[channel] * wi[2] / pdf
+                    jacobian[channel][channel] += color[channel] * weight
+                    jacobian[3][channel] += metal[channel] * weight
+                    jacobian[4][channel] += rough[channel] * weight
+
+            step = 1.0e-6
+            for axis, row in enumerate(jacobian):
+                up, down = list(parameters), list(parameters)
+                up[axis] += step
+                down[axis] -= step
+                for channel, (upper, lower) in enumerate(zip(render(up), render(down))):
+                    with self.subTest(metallic=metallic, roughness=roughness, axis=axis, channel=channel):
+                        self.assertAlmostEqual(row[channel], (upper - lower) / (2 * step), delta=1.0e-7)
+
+    def test_roughness_partial_with_clamped_ggx_denominator(self):
+        normal = (0.0, 0.0, 1.0)
+        basecolor = (0.7, 0.22, 0.48)
+        roughness = 0.025
+        step = 1.0e-6
+        _, analytic, _ = disney_brdf_material_partials(normal, normal, normal, basecolor, 0.4, roughness)
+        upper = eval_disney_brdf(normal, normal, normal, basecolor, 0.4, roughness + step)
+        lower = eval_disney_brdf(normal, normal, normal, basecolor, 0.4, roughness - step)
+        for derivative, up, down in zip(analytic, upper, lower):
+            self.assertTrue(math.isclose(derivative, (up - down) / (2 * step), rel_tol=1.0e-7))
+
+    def test_material_partials_are_finite_at_material_boundaries(self):
+        normal = (0.0, 0.0, 1.0)
+        basecolor = (0.7, 0.22, 0.48)
+        zero = (0.0, 0.0, 0.0)
+        for metallic in (0.0, 1.0):
+            for roughness in (0.0, 0.02, 1.0):
+                with self.subTest(metallic=metallic, roughness=roughness):
+                    color, rough, metal = disney_brdf_material_partials(
+                        normal, normal, normal, basecolor, metallic, roughness
+                    )
+                    self.assertTrue(all(math.isfinite(value) for value in color))
+                    self.assertEqual(rough, zero)
+                    self.assertEqual(metal, zero)
+        self.assertEqual(
+            disney_brdf_material_partials(normal, (0.0, 0.0, -1.0), normal, basecolor, 0.5, 0.5),
+            (zero, zero, zero),
+        )
 
     def test_pdf_integrals(self):
         normal = (0.0, 0.0, 1.0)

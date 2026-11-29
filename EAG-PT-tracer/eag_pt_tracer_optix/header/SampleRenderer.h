@@ -75,7 +75,8 @@ namespace osc
             // [output - results]
             uintptr_t ptr_pixels_albedos,
             uintptr_t ptr_pixels_rendering_radiances,
-            uintptr_t ptr_d_pixels_rendering_radiances_d_P);
+            uintptr_t ptr_d_pixels_rendering_radiances_d_P,
+            bool fixed_proposal = false);
 
         void materialpass(
             int HEIGHT,
@@ -126,6 +127,7 @@ namespace osc
             bool use_russian_roulette,
             int rr_start_bounce,
             int light_samples,
+            float shadow_tmin,
             // [input - surfels]
             uintptr_t ptr_surfels_positions,
             uintptr_t ptr_surfels_scales,
@@ -208,11 +210,14 @@ namespace osc
             // [backward - input - forward results]
             uintptr_t ptr_pixels_albedos,
             uintptr_t ptr_pixels_rendering_radiances,
+            uintptr_t ptr_d_pixels_rendering_radiances_d_P,
             // [backward - input - pytorch gradients]
             uintptr_t ptr_d_L_d_pixels_rendering_radiances,
             // [backward: output]
             uintptr_t ptr_d_L_d_surfels_albedos,
-            uintptr_t ptr_d_pixels_rendering_radiances_d_P);
+            bool fixed_proposal = false,
+            uintptr_t ptr_d_L_d_surfels_roughnesses = 0,
+            uintptr_t ptr_d_L_d_surfels_metallics = 0);
 
     protected:
         // ------------------------------------------------------------------
