@@ -41,6 +41,8 @@
 
 ### A8 路径追踪
 
+下表的场景 100 使用归档 `kitchen.blend` 材质；训练原光来自 `kitchen_fix.blend`。后续同源复核使用相同的两组 PLY 和渲染 EXR，重新计算了两种训练预算的改灯分数。[同源配对基准与改灯复核](EAG-PT-PBR_Kitchen同源改灯验证.md)
+
 场景 100 使用与原相机配准的改灯 EXR，表中各项为四帧均值。场景 0 和场景 100 都使用 64 SPP、7 次反弹、tmin 0.01、NEE/MIS 开启和 RR 关闭。去噪 PSNR 以 dB 计，原始与去噪 PSNR、LPIPS 使用裁剪后的 sRGB，FLIP 使用 HDR。
 
 | 步数 | 场景 | 组别 | 原始 PSNR | 去噪 PSNR | 去噪 LPIPS | 去噪 FLIP | 秒/视角 |

@@ -1,0 +1,479 @@
+{
+  "blender": "4.2.14 LTS",
+  "archive_source": {
+    "name": "kitchen.blend",
+    "sha256": "1fd352bd2f14805256c9c45b459207713b72631111450a9573d7252c85be1afa",
+    "saved_version": [
+      4,
+      5,
+      87
+    ],
+    "frame": 1,
+    "engine": "CYCLES",
+    "samples": 64,
+    "max_bounces": 17,
+    "denoising": true,
+    "exposure": 0.0,
+    "view_transform": "Filmic",
+    "emitters": {
+      "window-light": {
+        "hidden": false,
+        "dimensions": [
+          1.623528003692627,
+          2.201280117034912,
+          0.0
+        ],
+        "position": [
+          0.06031399965286255,
+          2.852879047393799,
+          1.9737900495529175
+        ],
+        "strength": 16.031999588012695,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "inserted-sphere": {
+        "hidden": true,
+        "dimensions": [
+          0.5637184977531433,
+          0.5637186169624329,
+          0.5696261525154114
+        ],
+        "position": [
+          1.0,
+          0.0,
+          2.25
+        ],
+        "strength": 12.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "_unnamed_114": {
+        "hidden": true,
+        "dimensions": [
+          0.058056801557540894,
+          0.48860201239585876,
+          0.0
+        ],
+        "position": [
+          -2.388430118560791,
+          1.0485199689865112,
+          1.6129000186920166
+        ],
+        "strength": 11.221199989318848,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "_unnamed_118": {
+        "hidden": true,
+        "dimensions": [
+          0.058056801557540894,
+          0.48860201239585876,
+          0.0
+        ],
+        "position": [
+          -2.388430118560791,
+          1.5849699974060059,
+          1.6129000186920166
+        ],
+        "strength": 11.221199989318848,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "_unnamed_122": {
+        "hidden": true,
+        "dimensions": [
+          0.058056801557540894,
+          0.48860201239585876,
+          0.0
+        ],
+        "position": [
+          -2.388430118560791,
+          2.142090082168579,
+          1.6129000186920166
+        ],
+        "strength": 11.221199989318848,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "window-light.not-emissive": {
+        "hidden": true,
+        "dimensions": [
+          1.623528003692627,
+          2.201280117034912,
+          0.0
+        ],
+        "position": [
+          0.06031399965286255,
+          2.852879047393799,
+          1.9737900495529175
+        ],
+        "strength": null,
+        "color": null
+      }
+    }
+  },
+  "custom_source": {
+    "name": "kitchen_fix.blend",
+    "sha256": "606042b84eac6e6a7157c8ab912abecf7c5b0b2263ded4d73ea95084498a06c0",
+    "saved_version": [
+      4,
+      2,
+      67
+    ],
+    "frame": 45,
+    "engine": "CYCLES",
+    "samples": 64,
+    "max_bounces": 17,
+    "denoising": true,
+    "exposure": 0.0,
+    "view_transform": "Filmic",
+    "emitters": {
+      "window-light": {
+        "hidden": false,
+        "dimensions": [
+          1.623528003692627,
+          2.201280117034912,
+          0.0
+        ],
+        "position": [
+          0.06031399965286255,
+          2.852879047393799,
+          1.9737900495529175
+        ],
+        "strength": 16.031999588012695,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "inserted-sphere": {
+        "hidden": true,
+        "dimensions": [
+          0.5637184977531433,
+          0.5637186169624329,
+          0.5696261525154114
+        ],
+        "position": [
+          1.0,
+          0.0,
+          2.25
+        ],
+        "strength": 12.0,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "_unnamed_114": {
+        "hidden": true,
+        "dimensions": [
+          0.058056801557540894,
+          0.48860201239585876,
+          0.0
+        ],
+        "position": [
+          -2.388430118560791,
+          1.0485199689865112,
+          1.6129000186920166
+        ],
+        "strength": 11.221199989318848,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "_unnamed_118": {
+        "hidden": true,
+        "dimensions": [
+          0.058056801557540894,
+          0.48860201239585876,
+          0.0
+        ],
+        "position": [
+          -2.388430118560791,
+          1.5849699974060059,
+          1.6129000186920166
+        ],
+        "strength": 11.221199989318848,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "_unnamed_122": {
+        "hidden": true,
+        "dimensions": [
+          0.058056801557540894,
+          0.48860201239585876,
+          0.0
+        ],
+        "position": [
+          -2.388430118560791,
+          2.142090082168579,
+          1.6129000186920166
+        ],
+        "strength": 11.221199989318848,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "window-light.not-emissive": {
+        "hidden": true,
+        "dimensions": [
+          1.623528003692627,
+          2.201280117034912,
+          0.0
+        ],
+        "position": [
+          0.06031399965286255,
+          2.852879047393799,
+          1.9737900495529175
+        ],
+        "strength": null,
+        "color": null
+      }
+    }
+  },
+  "surface_materials": 89,
+  "changed_surface_graphs": 41,
+  "changes_by_surface_type": {
+    "BSDF_DIFFUSE -> BSDF_PRINCIPLED": 19,
+    "BSDF_PRINCIPLED -> BSDF_PRINCIPLED": 9,
+    "BSDF_GLOSSY -> BSDF_PRINCIPLED": 11,
+    "BSDF_GLASS -> BSDF_PRINCIPLED": 2
+  },
+  "changed_material_names": [
+    "BookCoverBSDF",
+    "BookPagesBSDF",
+    "BreadBinFrontBSDF",
+    "BurnersBSDF",
+    "CarrotsBSDF",
+    "CeilingBSDF",
+    "ChoppingBoardBSDF",
+    "ChoppingKnifeEdgeBSDF",
+    "CookerChromeBSDF",
+    "CookerGlassBSDF",
+    "CookerIronBSDF",
+    "CupboardUnitsBSDF",
+    "Cushion1BSDF",
+    "CutleryBSDF",
+    "ExtractorHoodBSDF",
+    "HomeBSDF",
+    "KettleBSDF",
+    "LeftPageBSDF",
+    "MetalHandlesBSDF",
+    "MicrowaveBSDF",
+    "MicrowaveBackBSDF",
+    "MicrowaveGlassBSDF",
+    "MushroomsBSDF",
+    "RadioGlassBSDF",
+    "RadioPlasticBSDF",
+    "SkirtingBSDF",
+    "SlicedMushromsBSDF",
+    "SmallWorktopBSDF",
+    "SteelPotBSDF",
+    "TableMatsBSDF",
+    "TabletopBSDF",
+    "TilesBSDF",
+    "TomatoesBSDF",
+    "TowelBSDF",
+    "UtensilsBSDF",
+    "WallSocketBSDF",
+    "WallsBSDF",
+    "WhitePotBSDF",
+    "WindowFrameBSDF",
+    "WoodTopBSDF",
+    "WorktopsBSDF"
+  ],
+  "frame_audit": {
+    "frame": 120,
+    "valid": 194400,
+    "grid_stride": 4,
+    "top_percentile_threshold": 0.20894871607422835,
+    "groups": {
+      "grid": {
+        "depth_matched_pixels": 12150,
+        "rejected": 0,
+        "top_three_by_pixel_count": [
+          "CeilingBSDF",
+          "WallsBSDF"
+        ],
+        "top_three_by_error_sum": {
+          "WallsBSDF": {
+            "pixels": 4266,
+            "fraction_pixels": 0.3511111111111111,
+            "mean_linear_rgb_mae": 0.17894816680156844,
+            "sum_pixel_mae": 763.392879575491,
+            "fraction_error": 0.5503559904914826,
+            "archive": {
+              "type": "BSDF_DIFFUSE",
+              "Color": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "Roughness": 0.0
+            },
+            "custom": {
+              "type": "BSDF_PRINCIPLED",
+              "Base Color": [
+                0.594633162021637,
+                0.6059528589248657,
+                0.5259729027748108,
+                1.0
+              ],
+              "Metallic": 0.0,
+              "Roughness": 0.8146964907646179,
+              "IOR": 1.5,
+              "Transmission Weight": 0.0
+            }
+          },
+          "CeilingBSDF": {
+            "pixels": 7884,
+            "fraction_pixels": 0.6488888888888888,
+            "mean_linear_rgb_mae": 0.07910912901253823,
+            "sum_pixel_mae": 623.6963731348515,
+            "fraction_error": 0.44964400950851735,
+            "archive": {
+              "type": "BSDF_DIFFUSE",
+              "Color": [
+                0.6120659708976746,
+                0.6120659708976746,
+                0.6120659708976746,
+                1.0
+              ],
+              "Roughness": 0.0
+            },
+            "custom": {
+              "type": "BSDF_PRINCIPLED",
+              "Base Color": [
+                0.46245819330215454,
+                0.3782742917537689,
+                0.40965431928634644,
+                1.0
+              ],
+              "Metallic": 0.0,
+              "Roughness": 0.8115016222000122,
+              "IOR": 1.5,
+              "Transmission Weight": 0.0
+            }
+          }
+        }
+      },
+      "top_1_percent": {
+        "depth_matched_pixels": 1944,
+        "rejected": 0,
+        "top_three_by_pixel_count": [
+          "WallsBSDF"
+        ],
+        "top_three_by_error_sum": {
+          "WallsBSDF": {
+            "pixels": 1944,
+            "fraction_pixels": 1.0,
+            "mean_linear_rgb_mae": 0.21519346920765722,
+            "sum_pixel_mae": 418.33610413968563,
+            "fraction_error": 1.0,
+            "archive": {
+              "type": "BSDF_DIFFUSE",
+              "Color": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "Roughness": 0.0
+            },
+            "custom": {
+              "type": "BSDF_PRINCIPLED",
+              "Base Color": [
+                0.594633162021637,
+                0.6059528589248657,
+                0.5259729027748108,
+                1.0
+              ],
+              "Metallic": 0.0,
+              "Roughness": 0.8146964907646179,
+              "IOR": 1.5,
+              "Transmission Weight": 0.0
+            }
+          }
+        }
+      }
+    },
+    "largest_depth_matched_errors": [
+      {
+        "mae": 0.24590057134628296,
+        "x": 494,
+        "y": 359,
+        "material": "WallsBSDF"
+      },
+      {
+        "mae": 0.23790238797664642,
+        "x": 495,
+        "y": 359,
+        "material": "WallsBSDF"
+      },
+      {
+        "mae": 0.2347710132598877,
+        "x": 494,
+        "y": 356,
+        "material": "WallsBSDF"
+      },
+      {
+        "mae": 0.23428721725940704,
+        "x": 494,
+        "y": 357,
+        "material": "WallsBSDF"
+      },
+      {
+        "mae": 0.23357947170734406,
+        "x": 493,
+        "y": 359,
+        "material": "WallsBSDF"
+      }
+    ],
+    "attribution": "Mean absolute linear RGB difference per pixel between original-light source images. Camera-center primary hits, matched to archive camera-Z within 0.02. This localizes the visible surface; indirect illumination also contributes.",
+    "mask": "Positive finite scene depth below 1e8, archive emitter value <0.5. Grid starts at floor(stride/2), upper 1% uses every eligible pixel.",
+    "inputs": {
+      "dataset-kitchen/transforms.json": "2b834153b47c36dcbc7fd37c8c413a80518e35d8c42976012dd6c864a88a353f",
+      "kitchen/transforms.json": "7195a28c2b4fe65ce6f090359bbe02f93f61c4ebb4dc8236e57f1be72cb4e79c",
+      "Image/0120-0045.exr": "40fe931522641a32d331f1dbb8da111d1225547e4e2fb7e4a946f8c08e47f243",
+      "Radiance-exr/0120-0001.exr": "27daaef5c204ae1d286b47e14fa6eccd6336e1a03eff569dd82ee4c53e5006e7",
+      "Depth-exr/0120-0001.exr": "a4ee174e1480802b80b1811594c4c521ed5c1fcc5ca751207b2f1635c67d2d02",
+      "Emissive-exr/0120-0001.exr": "3577a746a270e7af6f4f446e41ded687f266b683521153a84bb9948c06ba4f7d"
+    }
+  }
+}
