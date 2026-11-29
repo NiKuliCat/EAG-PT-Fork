@@ -360,5 +360,102 @@
       ]
     ]
   },
-  "scope": "Four-view preregistered diagnostic screen plus one separate probe. Multi-view transfer and the new light position are assessed separately."
+  "scope": "Four-view preregistered diagnostic screen plus one separate probe. Multi-view transfer and the new light position are assessed separately.",
+  "default_clip_off_equivalence": {
+    "linux_receipt": "default-off-equivalence.json",
+    "receipt_sha256": "07466ba846825d252bebe34dbaf0acbb6b34b41feaf07a560d48e78b07a9f58c",
+    "binaries_sha256": {
+      "old": "502abfe54b535d1f6df5b71952e0fab72f31461f6c89e2a7d91bc1973c113be0",
+      "clip_off": "c65755722f4a685a18a69dc080e43c5ce2037cba87db52ef72d97caf3c82f54e"
+    },
+    "binary_source_commits": {
+      "old": "2aea2f25666587bddba0956232a9158618bbf6d4",
+      "clip_off": "ba4406107901e2cdf52a8a88bbab08dc9de52e67"
+    },
+    "settings": {
+      "git_commit": "eb1b19bf88e87fdb7e7eadf412e50316f19ec01a",
+      "dataset_path": "data/dataset-kitchen",
+      "ply_path": "_output/kitchen-cache-750f68b-400/render/optimized-2d-gaussians_pbr_ar.ply",
+      "spp": "2",
+      "bounce_limit": "7",
+      "scenario": "100",
+      "exclude_shadow_source": "true",
+      "exclude_shadow_target": "true",
+      "use_russian_roulette": "false",
+      "shadow_tmin": ".01",
+      "requested_frame_ids": "40,128",
+      "kitchen_lightball_center": "1,0,2.25",
+      "kitchen_window_clip": "false"
+    },
+    "integrator": "Disney BSDF sampling, NEE and MIS on; one light sample. One invocation per binary, with frame 40 probing the old window and frame 128 showing the inserted emitter.",
+    "decoded_format": "540 x 360 x 3 contiguous little-endian float32, unclipped linear RGB; SHA-256 of decoded RGB bytes.",
+    "output_paths": [
+      "../fourphase-equivalence-old/2-pathtracing-spp2",
+      "../fourphase-equivalence-clip_off/2-pathtracing-spp2"
+    ],
+    "compared_values": 4665600,
+    "different_values": 0,
+    "max_abs_error": 0.0,
+    "rmse": 0.0,
+    "all_arrays_bitwise_equal": true,
+    "array_columns": [
+      "field",
+      "nonzero_reference_elements",
+      "sha256_decoded_both"
+    ],
+    "frames": {
+      "0040-0045": [
+        [
+          "noisy",
+          583200,
+          "a9ca7ee0eba0092a226e99a350474d7648dbf6a5ab7483fda71dc316f193270f"
+        ],
+        [
+          "emission",
+          583200,
+          "dd1cdc7fbf9f3116fb1fd1bbb555e3e3e9ccb0b66332c70b7cebbfe0c2cabaac"
+        ],
+        [
+          "direct",
+          583200,
+          "f719cbd57b5dd9db64e250757a0acfc11f45cb4abb531b00d96aa3289259207c"
+        ],
+        [
+          "indirect",
+          582600,
+          "846ee95daf7af3f7845d07e3e60bcc0bc243a257a51196e7870226d81b61e175"
+        ]
+      ],
+      "0128-0045": [
+        [
+          "noisy",
+          583200,
+          "1742f3d79ddad800ca257819028e62ebc84fda4545df5143634a0993aaec3af7"
+        ],
+        [
+          "emission",
+          583200,
+          "f2271812f3cac2ac8abf929c14eda70fc7510991879d186d0cf2bf99a39c8e10"
+        ],
+        [
+          "direct",
+          583134,
+          "6a4f2f17685f8c6a9418a90d9e8130af1a740d9c905ebb3ceaf7680b9bb8e3eb"
+        ],
+        [
+          "indirect",
+          582669,
+          "85988050aa045ec7d4f475003ac9bc11a2adfe159e23a236949ecfd1af37cbf0"
+        ]
+      ]
+    },
+    "screen_rng": {
+      "baseline_launcher_commit": "c8416db1553f0fe369f0dbe07377d6d5c07e4b3c",
+      "candidate_launcher_commit": "ba4406107901e2cdf52a8a88bbab08dc9de52e67",
+      "frame_ids_in_both_logs": "40,120,240,320,128",
+      "spp_in_both_logs": 64,
+      "cuda_device_initialization": "curand_init(0, i_pixel, 0, &curand_state) in __raygen__pathtracing. seed=0, subsequence=row-major pixel index, offset=0; each camera restarts the per-pixel stream.",
+      "python_initialization": "setup_torch_and_random seeds random, NumPy, Torch and all CUDA devices with 0."
+    }
+  }
 }
