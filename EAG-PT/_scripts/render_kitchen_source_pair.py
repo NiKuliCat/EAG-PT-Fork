@@ -24,14 +24,26 @@ def sha256(path):
 
 
 def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as tmp:
+        tmp.write(json.dumps(value, indent=2) + "\n")
+    Path(tmp.name).replace(path)
+
+
+def write_config(path, value):
+    if path.exists():
+        if json.loads(path.read_text(encoding="utf-8")) != value:
+            raise RuntimeError(f"Existing configuration differs in {path}")
+    else:
+        write_json(path, value)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cameras", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--frames", type=int, nargs="+", required=True)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--frames", type=int, nargs="+")
+    selection.add_argument("--test-split", action="store_true", help="Every eighth source camera")
     parser.add_argument("--states", choices=["original", "relit"], nargs="+", required=True)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     source = Path(bpy.data.filepath).resolve()
@@ -51,6 +63,11 @@ def main():
     ]
     if missing:
         raise ValueError(f"Missing source textures: {missing}")
+    unpacked = {}
+    for img in bpy.data.images:
+        if img.source == "FILE" and not img.packed_file:
+            filepath = Path(bpy.path.abspath(img.filepath)).resolve()
+            unpacked[img.filepath] = sha256(filepath)
 
     scene.render.resolution_x = 540
     scene.render.resolution_y = 360
@@ -96,6 +113,22 @@ def main():
     }
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    write_config(root / "source_assets.json", {
+        "blend_sha256": base["source_sha256"], "external_image_sha256": unpacked,
+        "emitters": {
+            obj.name: {
+                "location": list(obj.matrix_world.translation), "dimensions": list(obj.dimensions),
+                "materials": [slot.name for slot in obj.material_slots],
+                "emission_nodes": [
+                    {"color": list(node.inputs["Color"].default_value),
+                     "strength": float(node.inputs["Strength"].default_value)}
+                    for slot in obj.material_slots if slot.material and slot.material.use_nodes
+                    for node in slot.material.node_tree.nodes if node.type == "EMISSION"
+                ],
+            } for obj in (original, sphere)
+        },
+    })
+    indices = range(0, len(transforms["frames"]), 8) if args.test_split else args.frames
     for state in args.states:
         original.hide_render = state == "relit"
         sphere.hide_render = state == "original"
@@ -103,21 +136,22 @@ def main():
         destination.mkdir(parents=True, exist_ok=True)
         metadata = {**base, "hidden_from_render": {o.name: o.hide_render for o in (original, sphere, dark)}}
         manifest = destination / "provenance.json"
-        if manifest.exists() and json.loads(manifest.read_text(encoding="utf-8")) != metadata:
-            raise RuntimeError(f"Different settings already used in {destination}")
-        write_json(manifest, metadata)
+        write_config(manifest, metadata)
         for index, frame in enumerate(transforms["frames"]):
             frame["file_name"] = f"{index:04d}-{scene.frame_current:04d}"
-        write_json(destination / "transforms.json", transforms)
-        for index in args.frames:
+        write_config(destination / "transforms.json", transforms)
+        for index in indices:
             if not 0 <= index < len(transforms["frames"]):
                 raise ValueError(f"Invalid frame index {index}")
             frame = transforms["frames"][index]
             stem = frame["file_name"]
             receipt = destination / f"{stem}.json"
             if receipt.is_file():
-                stored = json.loads(receipt.read_text(encoding="utf-8"))["outputs"]
-                if all(sha256(destination / rel) == digest for rel, digest in stored.items()):
+                saved = json.loads(receipt.read_text(encoding="utf-8"))
+                expected = {f"{name}/{stem}.exr" for name in outputs}
+                stored = saved["outputs"]
+                if (saved["index"] == index and set(stored) == expected
+                        and all(sha256(destination / rel) == digest for rel, digest in stored.items())):
                     continue
                 raise ValueError(f"Output hashes differ for {receipt}")
             camera.matrix_world = Matrix(frame["transform_matrix"])
