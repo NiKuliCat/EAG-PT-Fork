@@ -165,7 +165,12 @@ def validate_batch(training, pool, views, steps):
         raise ValueError("Scheduled ray batches did not cover the expected training cameras.")
 
 
-def match_targets(dataset, target_root, image_dir="Radiance-exr"):
+def match_targets(dataset, target_root, image_dir=None):
+    if image_dir is None:
+        available = [d for d in ("Radiance-exr", "Image") if (target_root / d).is_dir()]
+        if len(available) != 1:
+            raise ValueError(f"Expected one radiance layout in {target_root}, found {available}")
+        image_dir, = available
     source = json.loads((dataset / "transforms.json").read_text())
     target = json.loads((target_root / "transforms.json").read_text())
     for key in ("fx", "fy", "cx", "cy"):
@@ -232,7 +237,7 @@ def main():
     p.add_argument("initial", type=Path)
     p.add_argument("iterations", type=int)
     p.add_argument("--dataset", type=Path, default=Path("data/dataset-kitchen"))
-    p.add_argument("--relit", type=Path, default=Path("_data/Blender/kitchen-relighted"))
+    p.add_argument("--relit", type=Path, default=Path("_data/kitchen-same-source/relit"))
     p.add_argument("--train-frames", default="1,105,201,305")
     p.add_argument("--weight", type=float, default=0.01)
     p.add_argument("--lr", type=float, default=0.005)

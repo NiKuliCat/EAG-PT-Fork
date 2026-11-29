@@ -9,7 +9,7 @@ shift 3
 [[ $tag =~ ^[[:alnum:]_.-]+$ && $tag != . && $tag != .. && $steps =~ ^[1-9][0-9]*$ ]]
 phase=full
 dataset=data/dataset-kitchen
-relit=_data/Blender/kitchen-relighted
+relit=_data/kitchen-same-source/relit
 train_frames=1,105,201,305
 space=pq
 weight=0.01
