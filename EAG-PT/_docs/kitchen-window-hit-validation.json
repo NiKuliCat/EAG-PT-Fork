@@ -1,0 +1,364 @@
+{
+  "source_ply_sha256": "e57b23fc4cabef5d3c9216d1d9991e901b53ece00e3df58f652763991f00cc17",
+  "lightball_sha256": "b2314594111e4a83652515b3c86a5532b9df1a6b338c3fcae67591d9781bfcbf",
+  "lightball_center": "1,0,2.25",
+  "diagnostic_code_commit": "eb1b19bf88e87fdb7e7eadf412e50316f19ec01a",
+  "native_recorder_commit": "34b07cc92fb3991c4cf4badf5bb0499dfb623405",
+  "clip_code_commit": "ba44061",
+  "linux_root": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/kitchen-four-phase-v1",
+  "artifact_sha256": {
+    "trace/trace-summary.json": "003d1ee82b275c05f6e1dfa81e5a5eed22561f3d99928e16d9a2314e45bfc15d",
+    "trace-native-order-v3/trace-summary.json": "6e45389503df3f194977183a2f4f0555d5aacda6fd6feedbe6457cc7cb9c59f1",
+    "trace-native-order-v3/primary-hits.jsonl": "7059d18f41cac3b0f448cec02cc452008cf13cf63464463acfdd7161046331a4",
+    "trace-native-v2-lib/eag_pt_tracer_optix.cpython-311-x86_64-linux-gnu.so": "9d3af3c9db36225d1e736f05ad724c28526b7eda0d465c8fd36b847405ad7361",
+    "diagnostic-score.json": "86eadf795f56616930807a3d387a884431184c6c9935aacb8d15572cbca96ee1",
+    "clip-score.json": "910185fb0f408892782c6f308b26b52103fc4fdcf8b16b0ed01820d3a4e22084"
+  },
+  "native_hit_audit": {
+    "channels": [
+      "coverage",
+      "mean_ray_distance",
+      "candidate_weight",
+      "behind_center_weight",
+      "center_within_2cm_weight",
+      "emissivity_weight"
+    ],
+    "initial_unique_geometry": {
+      "rays": 352,
+      "passing": 295,
+      "fraction": 0.8380681818181818,
+      "distance_tolerance": 0.005,
+      "weight_tolerance": 0.002,
+      "q95_abs_error": [
+        0.0706456276858882,
+        0.029564394138179476,
+        0.0,
+        1.2583332136273338e-07,
+        8.046627044677734e-07,
+        7.122677713766731e-06
+      ]
+    },
+    "final": {
+      "rays": 352,
+      "passing": 352,
+      "fraction": 1.0,
+      "distance_tolerance": 0.005,
+      "weight_tolerance": 0.002,
+      "native_multiplicity_rays": 133,
+      "extra_native_occurrences": 302,
+      "matched_independent_order": 340,
+      "per_hit_t_q95": 3.916161960715314e-07,
+      "per_id_attribution": "Native accepted order; independently recomputed triangle UV, alpha and transmittance.",
+      "ordered_replay_max_abs_error": [
+        4.5568276195728785e-06,
+        4.888442997064146e-06,
+        2.584420144557953e-08,
+        1.341104507446289e-06,
+        2.279318869113922e-05,
+        2.3131229376360807e-07
+      ],
+      "q95_abs_error": [
+        1.2158292481634336e-06,
+        1.6894934302680279e-06,
+        0.0,
+        2.9770308174192905e-08,
+        3.874447429552672e-07,
+        5.7750559260063956e-09
+      ]
+    },
+    "what_was_measured": "Default production GAS permits multiple any-hit invocations for one triangle. The sparse recorder captures the real accepted ID sequence and hit distances. Independent replay uses observed callback multiplicity and recomputes UV, opacity, order, transmittance, and feature sums from mesh triangles. The saved per-ID contribution uses native order and independently recomputed alpha. Twelve rays have a different independent accepted sequence and pass the same aggregate tolerances.",
+    "core_from_original_emit": {
+      "0040-0045": {
+        "pixels": 8672,
+        "mean_alpha": 0.5044314213701939,
+        "first_rule_58_mean_weight": 8.10103656678077e-06,
+        "first_rule_fraction_of_coverage": 1.605973819944803e-05,
+        "top_ids": [
+          107648,
+          99786,
+          156269
+        ]
+      },
+      "0240-0045": {
+        "pixels": 9844,
+        "mean_alpha": 0.38119849370098463,
+        "first_rule_58_mean_weight": 0.0012044660118448857,
+        "first_rule_fraction_of_coverage": 0.003159681981297857,
+        "top_ids": [
+          107648,
+          99786,
+          156269
+        ]
+      },
+      "0320-0045": {
+        "pixels": 7728,
+        "mean_alpha": 0.49908401456894835,
+        "first_rule_58_mean_weight": 1.6358005599026036e-05,
+        "first_rule_fraction_of_coverage": 3.277605597757766e-05,
+        "top_ids": [
+          107648,
+          52335,
+          99786
+        ]
+      }
+    },
+    "core_region_definition": "Original-light Emit >= 0.99 * 16.032 eroded by two 3x3 passes. The denoised benchmark below uses its own documented relit-background masks."
+  },
+  "screen_conditions": {
+    "frames": [
+      40,
+      120,
+      240,
+      320
+    ],
+    "additional_probe": 128,
+    "spp": 64,
+    "bounces": 7,
+    "shadow_tmin": 0.01,
+    "nee": true,
+    "mis": true,
+    "russian_roulette": false
+  },
+  "first_rule_whole_gaussian_58": {
+    "ids": [
+      40,
+      120,
+      240,
+      320
+    ],
+    "gate_passed": false,
+    "threshold_results": {
+      "core_mae_at_most_half": false,
+      "full_mae_reduced": true,
+      "outside_psnr_noninferior": true
+    },
+    "core_mae_ratio": 1.0006860779673916,
+    "outside_psnr_delta_db": 0.006258377241735502,
+    "linear_mae": {
+      "full": {
+        "n_pixels": 777600,
+        "baseline": 0.007242903597306466,
+        "candidate": 0.007242845403316278,
+        "relative_change": -8.03462166876212e-06
+      },
+      "window_background_core": {
+        "n_pixels": 26244,
+        "baseline": 0.0496984395193059,
+        "candidate": 0.04973253652367384,
+        "relative_change": 0.0006860779673916184
+      },
+      "window_background_transition": {
+        "n_pixels": 17060,
+        "baseline": 0.045128352563487344,
+        "candidate": 0.0451007302786221,
+        "relative_change": -0.0006120827217519498
+      },
+      "outside": {
+        "n_pixels": 728144,
+        "baseline": 0.004624165172006518,
+        "candidate": 0.004623505444203554,
+        "relative_change": -0.00014266960163045184
+      },
+      "neighbor_surface": {
+        "n_pixels": 8337,
+        "baseline": 0.024673418509518444,
+        "candidate": 0.02469574038211644,
+        "relative_change": 0.0009046931453533524
+      }
+    },
+    "full_psnr": [
+      29.032541250134287,
+      29.034337612029077
+    ],
+    "outside_psnr": [
+      36.031158600404645,
+      36.03741697764638
+    ]
+  },
+  "revised_rule_window_clip": {
+    "ids": [
+      40,
+      120,
+      240,
+      320
+    ],
+    "gate_passed": true,
+    "threshold_results": {
+      "core_mae_at_most_half": true,
+      "full_mae_reduced": true,
+      "outside_psnr_noninferior": true
+    },
+    "core_mae_ratio": 0.014405255383138211,
+    "outside_psnr_delta_db": -0.18185179295443277,
+    "linear_mae": {
+      "full": {
+        "n_pixels": 777600,
+        "baseline": 0.007242903597306466,
+        "candidate": 0.004397913652903013,
+        "relative_change": -0.3927968812758277
+      },
+      "window_background_core": {
+        "n_pixels": 26244,
+        "baseline": 0.0496984395193059,
+        "candidate": 0.0007159187134190501,
+        "relative_change": -0.9855947446168618
+      },
+      "window_background_transition": {
+        "n_pixels": 17060,
+        "baseline": 0.045128352563487344,
+        "candidate": 0.00789220855355569,
+        "relative_change": -0.8251164045385261
+      },
+      "outside": {
+        "n_pixels": 728145,
+        "baseline": 0.004624168908902716,
+        "candidate": 0.00409153039033132,
+        "relative_change": -0.1151857834487684
+      },
+      "neighbor_surface": {
+        "n_pixels": 8336,
+        "baseline": 0.024673543187188115,
+        "candidate": 0.027751146957431465,
+        "relative_change": 0.12473294763118625
+      }
+    },
+    "full_psnr": [
+      29.032541250134287,
+      33.68958591628064
+    ],
+    "outside_psnr": [
+      36.031163921174,
+      35.849312128219566
+    ]
+  },
+  "per_view_columns": [
+    "frame",
+    "baseline_full_psnr",
+    "clip_full_psnr",
+    "outside_psnr_delta_db",
+    "outside_mae_baseline",
+    "outside_mae_clip",
+    "neighbor_mae_baseline",
+    "neighbor_mae_clip",
+    "black_background_core_mae_baseline",
+    "black_background_core_mae_clip"
+  ],
+  "per_view": [
+    [
+      40,
+      22.967591920792056,
+      30.222119178524686,
+      -0.25571879154468036,
+      0.0039749578915697385,
+      0.003580621058184445,
+      0.027259157269715912,
+      0.03143645366560437,
+      0.06133707744069183,
+      0.001017652078137337
+    ],
+    [
+      120,
+      46.157347303435046,
+      45.87896380059253,
+      -0.2783835028425159,
+      0.0011252216046831603,
+      0.0010787028552298533,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      240,
+      25.082788352223595,
+      31.404300892873653,
+      -0.7110327564361256,
+      0.003950974340660914,
+      0.0035447966422254553,
+      0.0259681352200419,
+      0.030715645182053223,
+      0.030467242470560978,
+      0.00038048364120607054
+    ],
+    [
+      320,
+      21.92243742408644,
+      27.252959793131684,
+      0.5177278790055766,
+      0.009800753148472657,
+      0.008467179942184638,
+      0.020828577845756594,
+      0.021011146783584445,
+      0.06113498658110536,
+      0.0008046080395095763
+    ],
+    [
+      128,
+      29.428393186902774,
+      29.43315181803827,
+      0.004758631135494795,
+      0.13751274999136068,
+      0.13733713639412354,
+      null,
+      null,
+      null,
+      null
+    ]
+  ],
+  "outside_error_localization": {
+    "description": "Sum of per-pixel, channel-averaged changes in clipped-sRGB squared error. Positive denotes deterioration. Rim is the two-pixel square dilation around removed original emitters intersected with the outside mask. Luminance uses linear-GT Rec.709 coefficients.",
+    "columns": [
+      "frame",
+      "outside_total",
+      "two_pixel_rim",
+      "GT_luma_0_to_0.003",
+      "0.003_to_0.01",
+      "0.01_to_0.05",
+      "0.05_to_0.2",
+      "at_least_0.2"
+    ],
+    "rows": [
+      [
+        40,
+        3.2897,
+        10.6264,
+        0.005,
+        -1.0244,
+        -1.9655,
+        6.2779,
+        -0.0033
+      ],
+      [
+        120,
+        0.3155,
+        0,
+        0,
+        0,
+        0.2244,
+        0.0912,
+        -0.0001
+      ],
+      [
+        240,
+        10.1692,
+        11.5229,
+        0,
+        -0.0164,
+        -0.6791,
+        10.7275,
+        0.1371
+      ],
+      [
+        320,
+        -32.6399,
+        1.9942,
+        -0.9976,
+        -3.9288,
+        -6.4873,
+        -20.235,
+        -0.9911
+      ]
+    ]
+  },
+  "scope": "Four-view preregistered diagnostic screen plus one separate probe. Multi-view transfer and the new light position are assessed separately."
+}
