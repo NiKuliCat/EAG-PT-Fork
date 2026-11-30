@@ -137,6 +137,9 @@ def main():
         execute(run,run/"stage0",[s0ply,"main-duration.py","training-trace.json"],lambda out:
                 stage0(out,run/"legacy",root/"cameras-and-lights.json",30000))
         s0path = run/"stage0"/s0ply
+        execute(run,run/"geometry-dev",["geometry.json"],lambda out:
+                [sys.executable,"-m","_scripts.metal_studio_geometry","--dataset",root,
+                 "--checkpoint",s0path,"--output",out])
         for mode in ("ar","metal30","metal400","lambert"):
             checkpoint = s0path if mode in ("ar","lambert") else run/"ar/model.ply"
             if mode=="metal400" and not read(run/"metal30/receipt.json")["passed"]:
