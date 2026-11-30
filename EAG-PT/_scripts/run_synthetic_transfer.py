@@ -32,6 +32,15 @@ def main():
         return
     if args.stage2_decision is None or not args.stage2_decision.is_file() or args.transport_decision is None:
         p.error("Recorded Stage 2 and Kitchen transport decisions required for the formal benchmark")
+    measured=read(args.stage2_decision)
+    stage2=args.stage2_decision.parent.parent
+    lock=stage2/"frozen/lock.json"
+    transport=stage2/"transport-decision.json"
+    if (measured.get("spp")!=64 or measured.get("frames")!=read(lock)["test"] or
+            measured.get("lock_sha256")!=sha256(lock) or read(lock)["transport_sha256"]!=sha256(transport) or
+            read(transport)["sha256"]!=sha256(args.transport_decision) or
+            "rgb_arm-rgb_lambert" not in measured.get("paired",{})):
+        raise ValueError("The registered Stage 2 comparison and frozen Kitchen transport must match")
     frozen_transport(run,args.transport_decision)
     decision=dict(stage2=sha256(args.stage2_decision),transport=sha256(args.transport_decision),
                   scene=scene,split=sha256(run/"split.json"),stage0=spec["geometry_sha256"],historical_aov=spec["aov_sha256"])
