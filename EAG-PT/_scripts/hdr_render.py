@@ -32,9 +32,11 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--only-spp", type=int, choices=(64,1024))
     parser.add_argument("--only-seed", type=int, choices=(0,19))
+    parser.add_argument("--exact-ggx", action="store_true", help="Run the single-factor ARM GGX candidate")
     args = parser.parse_args()
     protocol = json.loads(args.protocol.read_text(encoding="utf-8"))
     setup_torch_and_random()
+    os.environ["EAG_PT_EXACT_GGX"] = "1" if args.exact_ggx else "0"
     conf = TracerConfig(argparse.ArgumentParser())
     conf.NVS_DATASET_PATH = args.dataset
     conf.PBR_ENABLED = conf.DATASET_IS_SYNTHETIC = True
@@ -56,12 +58,14 @@ def main():
                                                           frame_names=[names[str(i)] for i in frames])
         for state in (0,100):
             for model,(path,expected_hash) in MODELS.items():
+                if args.exact_ggx and model != "arm":
+                    continue
                 dest = args.output / f"{model}-s{state}-n{spp}-seed{seed}"
                 receipt = dest / "hdr-render.json"
                 if receipt.exists():
                     done = json.loads(receipt.read_text())
                     if (done["protocol_sha256"] != sha256(args.protocol) or done["model_sha256"] != expected_hash
-                            or done["code"] != git_sha):
+                            or done["code"] != git_sha or done.get("exact_ggx",False) != args.exact_ggx):
                         raise ValueError(f"Incompatible completed run in {dest}")
                     continue
                 if sha256(Path(path)) != expected_hash:
@@ -81,7 +85,8 @@ def main():
                     render(inputs,dest,names[str(frame)],spp)
                 save(receipt,dict(code=git_sha, frames=frames, protocol_sha256=sha256(args.protocol),
                                   model_sha256=expected_hash, ball_sha256=sha256(BALL) if state else None,
-                                  state=state, seed=seed, spp=spp, bounces=7, seconds=time.monotonic()-t0,
+                                  state=state, seed=seed, spp=spp, bounces=7, exact_ggx=args.exact_ggx,
+                                  seconds=time.monotonic()-t0,
                                   gpu=torch.cuda.get_device_name(), torch_peak_allocated=torch.cuda.max_memory_allocated(),
                                   exr_sha256=inputs.hashes))
                 print("HDR_RENDER", dest, flush=True)

@@ -447,9 +447,22 @@ namespace osc
         return NoV / fmaxf(NoV * (1.0f - k) + k, 1.0e-6f);
     }
 
+    __device__ __forceinline__ float path_ggx_distribution(
+        const float3 &normal, const float3 &half_vector, float NoH, float roughness, bool exact_ggx)
+    {
+        if (!exact_ggx)
+            return ggx_distribution(NoH, roughness);
+        roughness = fminf(fmaxf(roughness, 0.02f), 1.0f);
+        const float alpha = roughness * roughness;
+        const float alpha2 = alpha * alpha;
+        const float3 tangent = cross(normal, half_vector);
+        const float denom = dot(tangent, tangent) + alpha2 * NoH * NoH;
+        return alpha2 / (M_PIf * denom * denom);
+    }
+
     __device__ __forceinline__ float3 eval_disney_brdf(
         const float3 &normal, const float3 &wi, const float3 &wo,
-        const float3 &basecolor, float metallic, float roughness)
+        const float3 &basecolor, float metallic, float roughness, bool exact_ggx)
     {
         float NoL = fmaxf(dot(normal, wi), 0.0f);
         float NoV = fmaxf(dot(normal, wo), 0.0f);
@@ -460,7 +473,7 @@ namespace osc
         float VoH = fmaxf(dot(wo, h), 0.0f);
         float3 f0 = make_float3(0.04f) * (1.0f - metallic) + basecolor * metallic;
         float3 F = fresnel_schlick(VoH, f0);
-        float D = ggx_distribution(NoH, roughness);
+        float D = path_ggx_distribution(normal, h, NoH, roughness, exact_ggx);
         float G = smith_g1(NoL, roughness) * smith_g1(NoV, roughness);
         float3 kd = basecolor * (1.0f - metallic) / M_PIf;
         float3 spec = F * (D * G / fmaxf(4.0f * NoL * NoV, 1.0e-6f));
@@ -469,12 +482,12 @@ namespace osc
 
     __device__ __forceinline__ float3 eval_path_brdf(
         const float3 &normal, const float3 &wi, const float3 &wo,
-        const float3 &basecolor, float metallic, float roughness)
+        const float3 &basecolor, float metallic, float roughness, bool exact_ggx = false)
     {
         if (optixLaunchParams.pbr_pt_lambert_shading)
             return dot(normal, wi) > 0.0f && dot(normal, wo) > 0.0f
                        ? basecolor / M_PIf : make_float3(0.0f);
-        return eval_disney_brdf(normal, wi, wo, basecolor, metallic, roughness);
+        return eval_disney_brdf(normal, wi, wo, basecolor, metallic, roughness, exact_ggx);
     }
 
     struct DisneyMaterialPartials
@@ -583,7 +596,7 @@ namespace osc
     }
 
     __device__ __forceinline__ float ggx_reflection_pdf(
-        const float3 &normal, const float3 &wi, const float3 &wo, float roughness)
+        const float3 &normal, const float3 &wi, const float3 &wo, float roughness, bool exact_ggx)
     {
         const float NoL = dot(normal, wi);
         const float NoV = dot(normal, wo);
@@ -594,22 +607,23 @@ namespace osc
         const float VoH = fmaxf(dot(wo, half_vector), 0.0f);
         if (VoH <= 0.0f)
             return 0.0f;
-        return ggx_distribution(NoH, roughness) * NoH / fmaxf(4.0f * VoH, 1.0e-7f);
+        return path_ggx_distribution(normal, half_vector, NoH, roughness, exact_ggx)
+               * NoH / fmaxf(4.0f * VoH, 1.0e-7f);
     }
 
     __device__ __forceinline__ float disney_mixture_pdf(
         const float3 &normal, const float3 &wi, const float3 &wo,
-        const float3 &basecolor, float metallic, float roughness)
+        const float3 &basecolor, float metallic, float roughness, bool exact_ggx)
     {
         const float p_spec = disney_specular_probability(basecolor, metallic);
         return (1.0f - p_spec) * cosine_hemisphere_pdf(normal, wi) +
-               p_spec * ggx_reflection_pdf(normal, wi, wo, roughness);
+               p_spec * ggx_reflection_pdf(normal, wi, wo, roughness, exact_ggx);
     }
 
     __device__ bool sample_disney_brdf(
         const float3 &normal, const float3 &wo,
         const float3 &basecolor, float metallic, float roughness,
-        curandState &curand_state, float3 &wi, float &pdf)
+        curandState &curand_state, float3 &wi, float &pdf, bool exact_ggx = false)
     {
         const float p_spec = disney_specular_probability(basecolor, metallic);
         const float choose = curand_uniform(&curand_state);
@@ -622,7 +636,8 @@ namespace osc
             const float alpha = roughness * roughness;
             const float tan_theta2 = alpha * alpha * u1 / fmaxf(1.0f - u1, 1.0e-7f);
             const float cos_theta = rsqrtf(1.0f + tan_theta2);
-            const float sin_theta = sqrtf(fmaxf(0.0f, 1.0f - cos_theta * cos_theta));
+            const float sin_theta = exact_ggx ? sqrtf(tan_theta2) * cos_theta
+                                              : sqrtf(fmaxf(0.0f, 1.0f - cos_theta * cos_theta));
             const float phi = 2.0f * M_PIf * u2;
             const float3 half_vector = to_world(
                 make_float3(sin_theta * cosf(phi), sin_theta * sinf(phi), cos_theta), normal);
@@ -644,7 +659,7 @@ namespace osc
                           normal);
         }
 
-        pdf = disney_mixture_pdf(normal, wi, wo, basecolor, metallic, roughness);
+        pdf = disney_mixture_pdf(normal, wi, wo, basecolor, metallic, roughness, exact_ggx);
         return dot(normal, wi) > 0.0f && isfinite(pdf) && pdf > 1.0e-7f;
     }
 
@@ -1031,6 +1046,7 @@ namespace osc
         const int i_pixel = launchIndex.y * optixLaunchParams.WIDTH + launchIndex.x;
         curandState curand_state;
         curand_init(optixLaunchParams.pathtracing_seed, i_pixel, 0, &curand_state);
+        const bool exact_ggx = optixLaunchParams.pathtracing_exact_ggx != 0;
         PerRayData per_ray_data;
         IntersectionInfo buffer[ANYHIT_CHUNK_BUFFER_SIZE];
         per_ray_data.buffer = buffer;
@@ -1110,10 +1126,10 @@ namespace osc
                                             : -1,
                                         per_ray_data, per_ray_data_u0, per_ray_data_u1);
                                     const float3 brdf = eval_path_brdf(normal, light_direction, outgoing,
-                                                                      basecolor, metallic, roughness);
+                                                                      basecolor, metallic, roughness, exact_ggx);
                                     const float bsdf_pdf = disney_mixture_pdf(
                                         normal, light_direction, outgoing,
-                                        basecolor, metallic, roughness);
+                                        basecolor, metallic, roughness, exact_ggx);
                                     const float mis_weight = optixLaunchParams.pbr_pt_use_mis
                                                                  ? power_heuristic(light_pdf, bsdf_pdf)
                                                                  : 1.0f;
@@ -1138,7 +1154,7 @@ namespace osc
                     {
                         valid_sample = sample_disney_brdf(
                             normal, outgoing, basecolor, metallic, roughness,
-                            curand_state, incident, bsdf_pdf);
+                            curand_state, incident, bsdf_pdf, exact_ggx);
                     }
                     else
                     {
@@ -1149,7 +1165,7 @@ namespace osc
                         break;
 
                     const float NoL = fmaxf(dot(normal, incident), 0.0f);
-                    const float3 brdf = eval_path_brdf(normal, incident, outgoing, basecolor, metallic, roughness);
+                    const float3 brdf = eval_path_brdf(normal, incident, outgoing, basecolor, metallic, roughness, exact_ggx);
                     throughput *= brdf * (NoL / fmaxf(bsdf_pdf, 1.0e-7f));
                     if (!isfinite(throughput.x) || !isfinite(throughput.y) ||
                         !isfinite(throughput.z) || max_component(throughput) <= 0.0f)

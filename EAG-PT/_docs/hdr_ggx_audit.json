@@ -1,0 +1,192 @@
+{
+  "view": "normal incidence",
+  "metallic": 1,
+  "basecolor": 0.9,
+  "quadrature_nodes": 1048576,
+  "illumination": "unit uniform hemisphere",
+  "values": {
+    "0.02": {
+      "existing_float32": {
+        "density_mass": 0.001792492582660458,
+        "white_furnace": 0.0016132427246387082,
+        "midpoint_convergence": {
+          "density_mass": 3.995564711771829e-09,
+          "white_furnace": 3.6721189446402985e-09
+        }
+      },
+      "stable_float32": {
+        "density_mass": 0.9999999788899072,
+        "white_furnace": 0.899999980083266,
+        "midpoint_convergence": {
+          "density_mass": 2.108740959627653e-10,
+          "white_furnace": 1.1367395913453038e-10
+        }
+      },
+      "analytic": {
+        "density_mass": 1.0,
+        "white_furnace": 0.8999999990823502,
+        "midpoint_convergence": {
+          "density_mass": 0.0,
+          "white_furnace": 7.611189456468992e-11
+        }
+      }
+    },
+    "0.04": {
+      "existing_float32": {
+        "density_mass": 0.028488206217400135,
+        "white_furnace": 0.025636770257893727,
+        "midpoint_convergence": {
+          "density_mass": 4.885146530353435e-09,
+          "white_furnace": 8.357505206849081e-07
+        }
+      },
+      "stable_float32": {
+        "density_mass": 0.9999999670391674,
+        "white_furnace": 0.8999973447751959,
+        "midpoint_convergence": {
+          "density_mass": 1.6541434888495132e-11,
+          "white_furnace": 8.401621700571127e-07
+        }
+      },
+      "analytic": {
+        "density_mass": 1.0,
+        "white_furnace": 0.8999973744397725,
+        "midpoint_convergence": {
+          "density_mass": 0.0,
+          "white_furnace": 8.401473584607189e-07
+        }
+      }
+    },
+    "0.08": {
+      "existing_float32": {
+        "density_mass": 0.4064237188293786,
+        "white_furnace": 0.36574129076326284,
+        "midpoint_convergence": {
+          "density_mass": 1.676770416958462e-08,
+          "white_furnace": 2.722221729145602e-07
+        }
+      },
+      "stable_float32": {
+        "density_mass": 0.9999999715805777,
+        "white_furnace": 0.8999598228325998,
+        "midpoint_convergence": {
+          "density_mass": 8.48502379469096e-11,
+          "white_furnace": 2.872345833404566e-07
+        }
+      },
+      "analytic": {
+        "density_mass": 1.0,
+        "white_furnace": 0.8999598484094473,
+        "midpoint_convergence": {
+          "density_mass": 0.0,
+          "white_furnace": 2.8731222467826e-07
+        }
+      }
+    },
+    "0.12": {
+      "existing_float32": {
+        "density_mass": 0.9999427577140036,
+        "white_furnace": 0.8997304176008882,
+        "midpoint_convergence": {
+          "density_mass": 2.8222791104148826e-08,
+          "white_furnace": 3.2480548473046156e-08
+        }
+      },
+      "stable_float32": {
+        "density_mass": 0.9999999719027305,
+        "white_furnace": 0.8997819102684101,
+        "midpoint_convergence": {
+          "density_mass": 2.1343837808274202e-10,
+          "white_furnace": 6.887918124753867e-09
+        }
+      },
+      "analytic": {
+        "density_mass": 1.0,
+        "white_furnace": 0.8997819355563602,
+        "midpoint_convergence": {
+          "density_mass": 0.0,
+          "white_furnace": 7.080444341944769e-09
+        }
+      }
+    },
+    "0.2": {
+      "existing_float32": {
+        "density_mass": 0.9999819340712992,
+        "white_furnace": 0.8980489703741682,
+        "midpoint_convergence": {
+          "density_mass": 8.586873434524023e-09,
+          "white_furnace": 1.2020072825968953e-08
+        }
+      },
+      "stable_float32": {
+        "density_mass": 0.9999999720176538,
+        "white_furnace": 0.8980652034741704,
+        "midpoint_convergence": {
+          "density_mass": 3.018585381653338e-12,
+          "white_furnace": 4.273702169932392e-09
+        }
+      },
+      "analytic": {
+        "density_mass": 1.0,
+        "white_furnace": 0.8980652285643796,
+        "midpoint_convergence": {
+          "density_mass": 0.0,
+          "white_furnace": 4.284888888150817e-09
+        }
+      }
+    },
+    "0.5": {
+      "existing_float32": {
+        "density_mass": 0.9999999709729952,
+        "white_furnace": 0.8055618400798632,
+        "midpoint_convergence": {
+          "density_mass": 6.052158774139116e-10,
+          "white_furnace": 5.993444629481814e-10
+        }
+      },
+      "stable_float32": {
+        "density_mass": 0.999999972209899,
+        "white_furnace": 0.8055618412106408,
+        "midpoint_convergence": {
+          "density_mass": 7.201106377863198e-11,
+          "white_furnace": 2.1559976026708227e-11
+        }
+      },
+      "analytic": {
+        "density_mass": 1.0,
+        "white_furnace": 0.8055618635921817,
+        "midpoint_convergence": {
+          "density_mass": 0.0,
+          "white_furnace": 1.8704926496582175e-11
+        }
+      }
+    },
+    "1.0": {
+      "existing_float32": {
+        "density_mass": 0.9999999596579412,
+        "white_furnace": 0.27617088778432103,
+        "midpoint_convergence": {
+          "density_mass": 2.220446049250313e-16,
+          "white_furnace": 3.0703217746008704e-13
+        }
+      },
+      "stable_float32": {
+        "density_mass": 0.9999999858026005,
+        "white_furnace": 0.27617089590078375,
+        "midpoint_convergence": {
+          "density_mass": 4.760906113787655e-10,
+          "white_furnace": 1.2010453742661298e-10
+        }
+      },
+      "analytic": {
+        "density_mass": 1.0,
+        "white_furnace": 0.27617089892562413,
+        "midpoint_convergence": {
+          "density_mass": 0.0,
+          "white_furnace": 3.070876886113183e-13
+        }
+      }
+    }
+  },
+  "density": "Integral of D(H) N.H over upper H, using the sampler's analytical GGX inverse CDF. The float32 rows round normal-half-vector cosine exactly as in the device evaluator. The furnace integral uses the A8 Smith and Schlick formula with the true sampling density."
+}

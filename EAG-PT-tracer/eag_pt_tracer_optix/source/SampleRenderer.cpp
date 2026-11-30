@@ -410,6 +410,11 @@ namespace osc
       if (parsed.ec != std::errc{} || parsed.ptr != end)
         throw std::invalid_argument("EAG_PT_PATH_SEED must be an unsigned decimal integer");
     }
+    if (const char *exact = std::getenv("EAG_PT_EXACT_GGX")) {
+      if (std::strcmp(exact, "0") != 0 && std::strcmp(exact, "1") != 0)
+        throw std::invalid_argument("EAG_PT_EXACT_GGX must be 0 or 1");
+      launchParams.pathtracing_exact_ggx = exact[0] == '1';
+    }
     initOptix();
 
     std::cout << "#osc: creating optix context ..." << std::endl;

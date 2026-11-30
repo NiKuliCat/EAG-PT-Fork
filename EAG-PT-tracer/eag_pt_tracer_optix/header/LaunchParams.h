@@ -19,6 +19,7 @@ namespace osc
         int SPP;          // for reflection and emission
         int BOUNCE_LIMIT; // for emission
         unsigned long long pathtracing_seed;
+        int pathtracing_exact_ggx;
         int singlebounce_fixed_proposal;
         int pbr_pt_use_disney_sampling;
         int pbr_pt_lambert_shading;
