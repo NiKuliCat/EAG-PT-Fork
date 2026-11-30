@@ -1,6 +1,6 @@
 {
-  "status": "passed",
-  "scope": "Stage 2 entry and differentiability preflight only. No formal training or final-test frame used.",
+  "status": "passed_after_verified_mask_rebuild",
+  "scope": "Verified Stage 2 prerequisites after replacing the legacy emitter masks. These Linux training-camera probes precede formal material fitting and use no final-test frames.",
   "linux_root": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/roadmap-v1",
   "data_release": {
     "manifest_sha256": "577e736551a1be4b4ee7699ae7af43920c10d22ba433e4a5195ff607b043c154",
@@ -17,18 +17,30 @@
     }
   },
   "geometry": {
-    "source_commit": "ea36ec669530650f4f2cafba8e73d4edaec16146",
+    "source_commit": "c65b2e7a8535f3374e448bee745e47f114a608d0",
     "actual_updates": 1,
     "input_point_count": 200000,
-    "output_sha256": "181358ee20ecb7fbb3e6deb9ac21cfd1aedc0036b34a395f19f266c034fe1652",
-    "run": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/roadmap-v1/metal-studio-fit-v1/attempts/preflight-20261130-093159-616607/output",
     "train_views": 4,
     "dev_views": 1,
+    "output_sha256": "eb1bec1203116bee3607105a4d97a52f0800c0f037fae1c43692a90bdba7dbd8",
+    "run": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/roadmap-v1/metal-studio-fit-v1/attempts/preflight-20261130-111446-247867/output",
     "resources": {
       "code": 0,
-      "seconds": 7.620127323003544,
-      "peak_process_gpu_memory_mib_sampled": 1720,
+      "seconds": 6.518793150011334,
+      "peak_process_gpu_memory_mib_sampled": 2076,
       "gpu_memory_samples": 3
+    },
+    "trace": [
+      {
+        "update": 1,
+        "camera": "0003-0001",
+        "loss": 0.30647820234298706
+      }
+    ],
+    "legacy_adapter": {
+      "version": "verified-hwc-1",
+      "verified_masks": 350,
+      "receipt_sha256": "21b2a934b807ec4674be05fd4b0e68dee5733a896251fe1e85caeb867494ef7b"
     }
   },
   "tracer": {
@@ -42,33 +54,77 @@
     "name": "0000-0001",
     "valid_pixels": 193054,
     "base_rough_gradient_l2": [
-      0.0007124965195544064,
-      0.0006024359609000385
-    ]
+      0.0007126072887331247,
+      0.0006025795009918511
+    ],
+    "source_sha256": "eb1bec1203116bee3607105a4d97a52f0800c0f037fae1c43692a90bdba7dbd8"
   },
   "rgb_only": {
+    "rgb_lambert": {
+      "steps": [
+        {
+          "step": 1,
+          "camera": "0000-0001",
+          "pq": 0.16418004035949707,
+          "linear": 0.03407490625977516,
+          "grad_l2": [
+            0.00005273592614685185
+          ],
+          "seconds": 0.026484909001737833
+        },
+        {
+          "step": 2,
+          "camera": "0000-0001",
+          "pq": 0.16403479874134064,
+          "linear": 0.03406452015042305,
+          "grad_l2": [
+            0.000051822953537339345
+          ],
+          "seconds": 0.02621515501232352
+        }
+      ],
+      "phase2_frozen": [
+        "x",
+        "y",
+        "z",
+        "scales_0",
+        "scales_1",
+        "quaternions_0",
+        "quaternions_1",
+        "quaternions_2",
+        "quaternions_3",
+        "opacities",
+        "radiances_0",
+        "radiances_1",
+        "radiances_2",
+        "emissives",
+        "roughnesses",
+        "metallics"
+      ],
+      "output_sha256": "0f675f00e8861166af9c744214be2a39d02312a7d521ace52211c34dbb6883a3"
+    },
     "rgb_arm": {
       "steps": [
         {
           "step": 1,
           "camera": "0000-0001",
-          "pq": 0.16572923958301544,
-          "linear": 0.11609266698360443,
+          "pq": 0.1633939892053604,
+          "linear": 0.03403671830892563,
           "grad_l2": [
-            0.000049518144805915654,
-            0.000014369747987075243
+            0.00004983264079783112,
+            0.000014397104678209871
           ],
-          "seconds": 0.25593357799516525
+          "seconds": 0.19425352101097815
         },
         {
           "step": 2,
           "camera": "0000-0001",
-          "pq": 0.16562312841415405,
-          "linear": 0.11608445644378662,
+          "pq": 0.1632881611585617,
+          "linear": 0.03402981907129288,
           "grad_l2": [
-            0.000005409772711573169
+            0.000005434003014670452
           ],
-          "seconds": 0.08009265000146115
+          "seconds": 0.03101473199785687
         }
       ],
       "phase2_frozen": [
@@ -91,50 +147,7 @@
         "albedos_2",
         "roughnesses"
       ],
-      "output_sha256": "fc862febc9c964f144b6a7cd21ba5ad866143729633311dca45991fdaa62390f"
-    },
-    "rgb_lambert": {
-      "steps": [
-        {
-          "step": 1,
-          "camera": "0000-0001",
-          "pq": 0.16652293503284454,
-          "linear": 0.11614509671926498,
-          "grad_l2": [
-            0.000052401657740119845
-          ],
-          "seconds": 0.0767486699987785
-        },
-        {
-          "step": 2,
-          "camera": "0000-0001",
-          "pq": 0.16637824475765228,
-          "linear": 0.11613428592681885,
-          "grad_l2": [
-            0.00005148351556272246
-          ],
-          "seconds": 0.0771013839985244
-        }
-      ],
-      "phase2_frozen": [
-        "x",
-        "y",
-        "z",
-        "scales_0",
-        "scales_1",
-        "quaternions_0",
-        "quaternions_1",
-        "quaternions_2",
-        "quaternions_3",
-        "opacities",
-        "radiances_0",
-        "radiances_1",
-        "radiances_2",
-        "emissives",
-        "roughnesses",
-        "metallics"
-      ],
-      "output_sha256": "68d205a02069bc8576424d24f423e504fcc800d534e87748ce757da471da7475"
+      "output_sha256": "81a037a20158404ba42753f9d8792bc52b24afc978ef3d72a0b8068d307d7505"
     }
   },
   "legacy_b0_smoke": {
@@ -154,5 +167,136 @@
       "0002-0001": 0.5607680169996456
     },
     "peak_torch_allocated_bytes": 170832384
+  },
+  "superseded": {
+    "status": "invalidated_legacy_geometry_and_rgb_smoke",
+    "reason": {
+      "status": "invalidated_before_material_fit",
+      "first_nonfinite_update": 2,
+      "camera": "0268-0001",
+      "cause": "Version 1 adapter supplied a rank-two buffer to a one-channel OpenImageIO writer. Decoded masks differed from original Emit >1e-6.",
+      "bad_derived_masks": 350,
+      "checked_masks": 350,
+      "bad_mask_pixels": 7292810,
+      "corrected_input_contract": "H x W x 1 with exact round-trip pixel comparison for every train and dev mask",
+      "source_data_unchanged": true
+    },
+    "archived_failed_attempt": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/roadmap-v1/metal-studio-fit-v1/attempts/stage0-20261130-104438-767913",
+    "failed_geometry_sha256": "74af36e22a1548880e217e169e30ad80fd7e055ce9e762d735146f8523d5e2fb",
+    "old_geometry_preflight": {
+      "source_commit": "ea36ec669530650f4f2cafba8e73d4edaec16146",
+      "actual_updates": 1,
+      "input_point_count": 200000,
+      "output_sha256": "181358ee20ecb7fbb3e6deb9ac21cfd1aedc0036b34a395f19f266c034fe1652",
+      "run": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/roadmap-v1/metal-studio-fit-v1/attempts/preflight-20261130-093159-616607/output",
+      "train_views": 4,
+      "dev_views": 1,
+      "resources": {
+        "code": 0,
+        "seconds": 7.620127323003544,
+        "peak_process_gpu_memory_mib_sampled": 1720,
+        "gpu_memory_samples": 3
+      }
+    },
+    "old_rgb_only": {
+      "rgb_arm": {
+        "steps": [
+          {
+            "step": 1,
+            "camera": "0000-0001",
+            "pq": 0.16572923958301544,
+            "linear": 0.11609266698360443,
+            "grad_l2": [
+              0.000049518144805915654,
+              0.000014369747987075243
+            ],
+            "seconds": 0.25593357799516525
+          },
+          {
+            "step": 2,
+            "camera": "0000-0001",
+            "pq": 0.16562312841415405,
+            "linear": 0.11608445644378662,
+            "grad_l2": [
+              0.000005409772711573169
+            ],
+            "seconds": 0.08009265000146115
+          }
+        ],
+        "phase2_frozen": [
+          "x",
+          "y",
+          "z",
+          "scales_0",
+          "scales_1",
+          "quaternions_0",
+          "quaternions_1",
+          "quaternions_2",
+          "quaternions_3",
+          "opacities",
+          "radiances_0",
+          "radiances_1",
+          "radiances_2",
+          "emissives",
+          "albedos_0",
+          "albedos_1",
+          "albedos_2",
+          "roughnesses"
+        ],
+        "output_sha256": "fc862febc9c964f144b6a7cd21ba5ad866143729633311dca45991fdaa62390f"
+      },
+      "rgb_lambert": {
+        "steps": [
+          {
+            "step": 1,
+            "camera": "0000-0001",
+            "pq": 0.16652293503284454,
+            "linear": 0.11614509671926498,
+            "grad_l2": [
+              0.000052401657740119845
+            ],
+            "seconds": 0.0767486699987785
+          },
+          {
+            "step": 2,
+            "camera": "0000-0001",
+            "pq": 0.16637824475765228,
+            "linear": 0.11613428592681885,
+            "grad_l2": [
+              0.00005148351556272246
+            ],
+            "seconds": 0.0771013839985244
+          }
+        ],
+        "phase2_frozen": [
+          "x",
+          "y",
+          "z",
+          "scales_0",
+          "scales_1",
+          "quaternions_0",
+          "quaternions_1",
+          "quaternions_2",
+          "quaternions_3",
+          "opacities",
+          "radiances_0",
+          "radiances_1",
+          "radiances_2",
+          "emissives",
+          "roughnesses",
+          "metallics"
+        ],
+        "output_sha256": "68d205a02069bc8576424d24f423e504fcc800d534e87748ce757da471da7475"
+      }
+    },
+    "original_native_aov_probe": {
+      "name": "0000-0001",
+      "valid_pixels": 193054,
+      "base_rough_gradient_l2": [
+        0.0007124965195544064,
+        0.0006024359609000385
+      ],
+      "scope": "Original native AOV targets and gradient observations from the prior geometry preflight, independent of the legacy mask target. The current verified geometry is measured separately above."
+    }
   }
 }

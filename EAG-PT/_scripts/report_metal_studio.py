@@ -47,6 +47,9 @@ def main():
             continue
         resource=read(link.resolve().parent/"exit.json")
         budget[str(link.relative_to(run))]=resource
+    invalid=[]
+    for receipt in sorted(run.glob("attempts/*/invalid-emitter-mask-receipt.json")):
+        invalid.append({"attempt":receipt.parent.name,"failure":read(receipt),"resources":read(receipt.parent/"exit.json")})
     trained=[key for key in ("ar","metal30","metal400","lambert","rgb_arm","rgb_lambert") if (run/key).exists()]
     training={}
     for stage in ("stage0","official-fit"):
@@ -63,6 +66,7 @@ def main():
         training[arm]["camera_sequence"]=receipt["sequence"]
     save(output/"metal-studio-results.json",{"linux_run":str(run),"identity":read(run/"identity.json"),
          "transport":read(run/"transport-decision.json"),"lock":lock,"training":training,"compute":budget,
+         "invalid_attempts":invalid,
          "material":material,"paired_material":material_pairs,"l0_single_bounce_cache":cache,"decision":decision,"paired":per_pair,
          "scores":{s:t["models"] for s,t in scores.items()},
          "full_summary_sha256":{s:sha256(run/f"score{s}/summary.json") for s in scores}})
@@ -161,6 +165,11 @@ def main():
             "模型指纹、采纳门槛、按视角配对的 95% bootstrap 区间、最差视角和逐任务耗时见配套 JSON。"
             "资源表的进程显存是每两秒采样得到的峰值。",
             "","![各次独立材料训练的损失曲线](metal-studio-loss.png)",""]
+    for entry in invalid:
+        reason=entry["failure"]
+        lines+=[f"首次几何尝试耗时 {entry['resources']['seconds']/60:.2f} 分钟。派生的 {reason['bad_derived_masks']} 张"
+                f"发光掩码在 {reason['bad_mask_pixels']:,} 个像素上偏离原生发光标签，第 {reason['first_nonfinite_update']} "
+                f"次更新出现无穷损失。修复单通道 EXR 写入并逐像素核验后，正式各组使用从同一份初始点云重新训练的几何。",""]
     (output/"metal-studio-results.md").write_text("\n".join(lines),encoding="utf-8")
 
 
