@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import argparse, pathlib, re, copy
+import argparse, pathlib, copy
 
 import torch
 
 
 from libraries.configs import TracerConfig
+from libraries.bake_teachers import teacher_paths
 from libraries.utilities import ExLog, setup_torch_and_random, UTILITIES_IO
 from libraries.classes import (
     EmissionAwareGaussians,
@@ -26,17 +27,11 @@ def main(tracer_config: TracerConfig):
 
     path_tracing_output_folder = tracer_config.LIGHT_BAKING_TRAINSET_PATH_TRACED_FOLDER
 
-    cameras_for_light_baking = copy.deepcopy(nvs_dataset.train_set_cameras)
+    cameras_for_light_baking = [copy.copy(c) for c in nvs_dataset.train_set_cameras]
 
-    cam_re = re.compile(r"camera(\d+)", re.IGNORECASE)
-
-    def camera_idx(p: pathlib.Path) -> int:
-        m = cam_re.search(p.name)
-        return int(m.group(1)) if m else 10**9  # files without "cameraN" go to the end
-
-    path_tracing_renders_exr_files = sorted(
-        [p for p in path_tracing_output_folder.glob("*duration*") if p.is_file()],
-        key=camera_idx,
+    path_tracing_renders_exr_files = teacher_paths(
+        path_tracing_output_folder, cameras_for_light_baking, tracer_config.EAG_PLY_PATH,
+        require_manifest=tracer_config.PBR_ENABLED,
     )
     # ExLog(path_tracing_renders_exr_files)
 
@@ -50,6 +45,9 @@ def main(tracer_config: TracerConfig):
             UTILITIES_IO.ReadExrImage(path_tracing_renders_exr_files[i_camera])
         )
 
+        expected = (3, camera.image_height, camera.image_width)
+        if tuple(image_radiance_rgb_linear_premultiplied.shape) != expected or not torch.isfinite(image_radiance_rgb_linear_premultiplied).all():
+            raise ValueError(f"Invalid teacher EXR for {camera.name}: expected {expected}")
         cameras_for_light_baking[
             i_camera
         ].gt_image_radiance_rgb_linear_premultiplied = (
@@ -61,6 +59,14 @@ def main(tracer_config: TracerConfig):
     gaussians: EmissionAwareGaussians = EmissionAwareGaussians.LoadPly(
         path=tracer_config.EAG_PLY_PATH
     )
+    if tracer_config.PBR_ENABLED:
+        from libraries.radiance_bake import train_radiance
+        train_radiance(
+            gaussians, cameras_for_light_baking, tracer_config.EAG_PLY_PATH,
+            tracer_config.OUTPUT_FOLDER_PATH, steps=tracer_config.ITERATION,
+            lr=tracer_config.LEARNING_RATE_RADIANCE * tracer_config.LEARNING_RATE_MULTIPLE,
+        )
+        return
 
     # [finetune 2D Gaussians]
 

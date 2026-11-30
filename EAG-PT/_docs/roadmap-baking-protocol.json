@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "resolution": [540, 360],
+  "hardware": "RTX 4090",
+  "primary_scene": "Kitchen, scene 100, general material model, physical lightball, window clipping disabled",
+  "independent_scene": "Use the locked Metal Studio L2 material model if adopted in stage 2, otherwise the previously verified Livingroom native Principled model and scene 110. Report the chosen model hash.",
+  "camera_splits": "Reuse each scene's registered train/test identities across all light states. Teacher pilot uses the first four train names and loads in reversed order.",
+  "teacher": {"pilot_spp": 64, "full_default_spp": 64, "representative_spp": 1024, "bounces": 7, "nee": true, "mis": true, "rr": false, "tmin": 0.01, "seed": 0},
+  "optimizer": {"steps": 3000, "lr": 0.01, "seed": 0, "loss": "mean PQ-space L1", "trainable_ply_fields": ["radiances_0", "radiances_1", "radiances_2"]},
+  "timing": {"warmup": 5, "passes_per_camera": 10, "kernel": "precomputed rays, acceleration structure and device buffers", "end_to_end": "ray generation, device allocations, tracing and image assembly; synchronized; excludes disk and metrics"},
+  "gates": {"end_to_end_p95_ms_at_most": 33.3, "baked_minus_teacher_psnr_against_gt_db_at_least": -1.0}
+}

@@ -1,0 +1,193 @@
+{
+  "classroom": {
+    "cameras": {
+      "train": 208,
+      "dev": 35,
+      "test": 35
+    },
+    "points_sha256": "7d31a7d92eb7082a479590017c72f2e7d92f0f23daaccfaa3c533afcc394ef8b",
+    "archive_sha256": "d42179f5bdca2d3b9ca2d08583ee60984ee87d2101282cf7b311a729f3e75223",
+    "split_sha256": "d9137d912252551d0bf9f34e0f2a6d218a2139399660971eaef2aa33e019144c",
+    "native_material_gt": false,
+    "relight": false,
+    "exposure": "native linear units, no per-image/condition normalization; absent exposure metadata remains unknown",
+    "edits": null,
+    "lights": {
+      "A": {
+        "camera_sha256": "99fec6ec08ac9d261a471b2e6bc65566930064edbb4d378f53e739557b127867",
+        "headers": {
+          "normal": {
+            "width": 540,
+            "height": 360,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          },
+          "radiance": {
+            "width": 540,
+            "height": 360,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          }
+        },
+        "normal_mae_mean": null,
+        "aligned_best_count": 0
+      }
+    }
+  },
+  "conference": {
+    "cameras": {
+      "train": 142,
+      "dev": 24,
+      "test": 24
+    },
+    "points_sha256": "de62784dd890477d8a98bbe73bdcd8fe956a8b249251fc6a832993432cac1043",
+    "archive_sha256": "d42179f5bdca2d3b9ca2d08583ee60984ee87d2101282cf7b311a729f3e75223",
+    "split_sha256": "5be285e4d9c707ebc5306bfb101d7192349120f2ea7bccc2c152a87a186dd4d7",
+    "native_material_gt": false,
+    "relight": false,
+    "exposure": "native linear units, no per-image/condition normalization; absent exposure metadata remains unknown",
+    "edits": null,
+    "lights": {
+      "A": {
+        "camera_sha256": "11b2ee1da60ee3ea6c80c3d73ca5546d08d494d0b5fb4de22ddec40bd5654cf8",
+        "headers": {
+          "normal": {
+            "width": 540,
+            "height": 360,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          },
+          "radiance": {
+            "width": 540,
+            "height": 360,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          }
+        },
+        "normal_mae_mean": null,
+        "aligned_best_count": 0
+      }
+    }
+  },
+  "lectureroom": {
+    "cameras": {
+      "train": 74,
+      "dev": 12,
+      "test": 13
+    },
+    "points_sha256": "31222d86da7a869788a1a8830de5794e0ce3f5c8c535b6de25db29c2a1ddd441",
+    "archive_sha256": "66a96d30e8f6587a80dffe30c130c3b6b55e5c60d9f37bf6ee948f06d6e86f0f",
+    "split_sha256": "c665158b01ebb93a5321a04ba7634d8118efd33c061357db0e8c445643df3f96",
+    "native_material_gt": false,
+    "relight": true,
+    "exposure": "native linear units, no per-image/condition normalization; absent exposure metadata remains unknown",
+    "edits": "official 301/302 spatial lamp switches",
+    "lights": {
+      "A": {
+        "camera_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba",
+        "headers": {
+          "normal": {
+            "width": 360,
+            "height": 540,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          },
+          "radiance": {
+            "width": 360,
+            "height": 540,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          }
+        },
+        "normal_mae_mean": null,
+        "aligned_best_count": 0
+      },
+      "B": {
+        "camera_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba",
+        "headers": {
+          "normal": {
+            "width": 360,
+            "height": 540,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          },
+          "radiance": {
+            "width": 360,
+            "height": 540,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          }
+        },
+        "normal_mae_mean": 0.0,
+        "aligned_best_count": 12
+      },
+      "C": {
+        "camera_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba",
+        "headers": {
+          "normal": {
+            "width": 360,
+            "height": 540,
+            "channels": [
+              "R",
+              "G",
+              "B"
+            ],
+            "precision": "float",
+            "exposureTime": null,
+            "orientation": null
+          }
+        },
+        "normal_mae_mean": 0.0,
+        "aligned_best_count": 12
+      }
+    }
+  }
+}

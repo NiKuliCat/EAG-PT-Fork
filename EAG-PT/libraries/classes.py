@@ -14,6 +14,7 @@ import torch.nn.functional as F
 
 from libraries.configs import TracerConfig
 from libraries.camera_splits import load_camera_split
+from libraries.bake_teachers import record_teacher, write_manifest
 from libraries.pbr_roughness import build_roughness_neighbor_edges, roughness_neighbor_loss
 from libraries.utilities import (
     ExLog,
@@ -2666,6 +2667,10 @@ class EmissionAwareGaussians:
         record_direct_maxs: list[float] = []
         record_indirect_means: list[float] = []
         record_indirect_maxs: list[float] = []
+        baking_teachers = getattr(tracer_config, "RENDER_FOR_LIGHT_BAKING", False)
+        teacher_records = []
+        if baking_teachers and len({c.name for c in cameras}) != len(cameras):
+            raise ValueError("Teacher rendering requires unique camera names")
 
         for i_camera, camera in enumerate(cameras):
             # if i_camera in [26, 23, 33, 15, 27]: # [my-box]
@@ -2793,6 +2798,15 @@ class EmissionAwareGaussians:
                 raise RuntimeError(
                     f"P4 decomposition mismatch for {frame_id}: {decomposition_error}"
                 )
+
+            if baking_teachers:
+                path = folder_path / f"teacher-{i_camera:04d}_spp{spp}_denoised.exr"
+                denoised = UTILITIES_IMAGE.Denoise(image=image_averaged_noisy)
+                if not torch.isfinite(denoised).all():
+                    raise ValueError(f"Nonfinite baking teacher for {camera.name}")
+                UTILITIES_IO.SaveExrImage(denoised, path=path)
+                teacher_records.append(record_teacher(camera, path))
+                continue
 
             if tracer_config.PBR_PT_SAVE_DECOMPOSITION:
                 UTILITIES_IO.SaveExrImage(
@@ -2925,6 +2939,11 @@ class EmissionAwareGaussians:
                 / f"{frame_id}_spp{spp}_radiance_duration{duration:.3f}_denoised_psnrsrgbclip{psnr_gamma_rendered_denoised.item():.2f}_lpipssrgbclip{lpips_gamma_rendered_denoised.item():.4f}_fliplinear{flip_linear_rendered_denoised:.4f}.exr",
             )
 
+        if baking_teachers:
+            write_manifest(folder_path, teacher_records, tracer_config.OUTPUT_FOLDER_PATH / "edited.ply",
+                           spp, bounce_limit, tracer_config.I_SCENE_EDITING_SCENARIO,
+                           split=getattr(tracer_config, "bake_manifest_split", "train"))
+            return
         record_file_path = folder_path / "_records.py"
 
         with open(record_file_path, "w") as f:
