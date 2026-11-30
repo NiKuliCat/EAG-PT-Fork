@@ -14,8 +14,8 @@ from _scripts.metal_studio_fit import read
 
 
 SCENES = {
-    "kitchen": dict(stage0=Path("../../EAG-PT-Fork/EAG-PT/_output/Blender-kitchen_0-radiant/iter30000-plys/optimized-2d-gaussians.ply"),
-                    geometry_sha256="ce86abc063285663c81097232d35fb080caab899f54fe614b6574a4b5a4e3cc3",
+    "kitchen": dict(stage0=Path("../../EAG-PT-Fork/EAG-PT/_output/pbr-stage0-full/iter30000-plys/optimized-2d-gaussians.ply"),
+                    geometry_sha256="fdfac8e0eb3390807e5d59ac1cfcb619687413b93494eff6e92a88ed94364fa6",
                     aov=Path("_output/kitchen-metallic-v1-400/metallic.ply"),aov_channels="BaseColor, Roughness, Metallic",
                     aov_sha256="1d84d0b9528083b5a1548459b662f6433c8a5e5aa1561355ecf4caaf96403deb",
                     edit=100,center="1,0,2.25",gt=Path("_output/kitchen-four-phase-v1/test50")),
@@ -40,6 +40,7 @@ def gt(scene,light):
 
 
 def prepare(scene,run):
+    from plyfile import PlyData
     spec=SCENES[scene]
     source=read(legacy(scene)/"transforms.json")
     names=[f["file_name"] for f in source["frames"]]
@@ -59,6 +60,16 @@ def prepare(scene,run):
     for f,h in (("stage0","geometry_sha256"),("aov","aov_sha256")):
         if sha256(spec[f])!=spec[h]:
             raise ValueError(f"Unexpected {scene} {f} model")
+    original,supervised=[PlyData.read(spec[k])["vertex"].data for k in ("stage0","aov")]
+    frozen={}
+    for k in original.dtype.names:
+        if k.startswith("albedos") or k in ("roughnesses","metallics"):
+            continue
+        x,y=original[k],supervised[k]
+        if k in ("x","y","z") and not np.array_equal(x,y):
+            raise ValueError(f"Historical AOV used different geometry: {scene}/{k}")
+        np.testing.assert_allclose(x,y,rtol=2.e-6,atol=1.e-6,err_msg=f"{scene}/{k}")
+        frozen[k]=float(np.abs(x-y).max())
     old = [24,48,136,176,208,304,336,376] if scene=="kitchen" else [
         int(x.split("-")[0]) for x in read(Path("_docs/livingroom-stage1-a8-results.json"))["runtime"]["a8_render_records"]["0"]["frame_ids"]]
     output=dict(scene=scene,splits=split,representatives=[test[12],test[36]],published_to_release=archived,
@@ -67,6 +78,7 @@ def prepare(scene,run):
        original_gt=str(gt(scene,"A")[0]),edited_gt=str(gt(scene,"B")[0]),source_manifest_sha256=sha256(legacy(scene)/"transforms.json"),
        gt_manifest_sha256={s:sha256(gt(scene,s)[0]/"transforms.json") for s in ("A","B")},
        source_sha256=spec["geometry_sha256"],aov_sha256=spec["aov_sha256"],ball_sha256=sha256(BALL),
+       stage0_to_archived_aov_max_abs=frozen,
        synthetic_lights={"A":0,"B":spec["edit"]},ball_translation=spec["center"],window_clip=False,
        note="Historical geometry and AOV model reused. Development cameras are excluded from RGB material fitting. The 50 evaluation cameras follow the published holdout; earlier experiments inspected some or all of them. The exact camera match and image identity of each reference is recorded.")
     run.mkdir(parents=True,exist_ok=True)

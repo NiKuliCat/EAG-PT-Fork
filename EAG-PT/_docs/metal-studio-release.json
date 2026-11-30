@@ -1,0 +1,180 @@
+{
+  "status": "passed",
+  "release": "full",
+  "files": {
+    "count": 4404,
+    "bytes": 3355138131,
+    "manifest": "full-sha256.json",
+    "sha256": "f12fe0a64f4b6e3795376283f30636d610b08007b964f1a7034faa5a8df28971"
+  },
+  "point_cloud": {
+    "sha256": "c183f5f20b6fbdbec742a2a6836305a60c051a4eabe152627e972b8fb2e13822",
+    "count": 200000,
+    "source": "625 RGBD samples per L0 train image"
+  },
+  "source_sha256": "3ab264e7d0d0e5e4270e0d99dbc92305cb174a7a0a37a5df3459e6181058a53a",
+  "manifest_sha256": "577e736551a1be4b4ee7699ae7af43920c10d22ba433e4a5195ff607b043c154",
+  "transforms_sha256": "694677ca02658719a2dd8ffca04a30ec872ed275a754550530121332249b9f91",
+  "source_rays_sha256": "9e9ba3aaa62effa5fa8f5f7281e90240a6ad6d78abaa44c7e4b220b39b63c4ec",
+  "group_reconstruction_max_abs": 4.76837158203125e-06,
+  "native_light_checks": {
+    "0110-0001": {
+      "L1": {
+        "max_channel_mean_fraction": 2.3071326552400177e-06,
+        "linear_mae": 0.0023767700130174264
+      },
+      "L2": {
+        "max_channel_mean_fraction": 4.042101713138025e-05,
+        "linear_mae": 0.0024608595983268804
+      }
+    },
+    "0210-0001": {
+      "L1": {
+        "max_channel_mean_fraction": 8.445268701255144e-06,
+        "linear_mae": 0.00236866356703625
+      },
+      "L2": {
+        "max_channel_mean_fraction": 1.2678048476347026e-05,
+        "linear_mae": 0.0019538231779854674
+      }
+    }
+  },
+  "semantics": {
+    "Normal": "XYZ world space",
+    "Depth": "positive camera-Z in metres",
+    "RGB": "linear float32 scene radiance",
+    "Valid": "native first-hit Principled coverage",
+    "Emit": "emissive radiance",
+    "BaseColor": "Principled Base Color input",
+    "Metallic": "Principled Metallic input",
+    "Roughness": "Principled Roughness input",
+    "DiffCol": "Cycles diffuse color pass"
+  },
+  "linux_output": "/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/roadmap-v1/metal-studio-v1",
+  "renderer_commit": "d8c8b7e884bde9ccb993df23f2f08704c086919f",
+  "audit_commit": "40cfc73ff69c3e6d525e56740a4f67507d97b5cb",
+  "gpu": "RTX 4090",
+  "renderer": {
+    "engine": "Cycles",
+    "blender": "4.2.14 LTS",
+    "spp": 256,
+    "bounces": 7,
+    "filter_width": 0.01,
+    "seed": 43,
+    "adaptive": false,
+    "denoised": false,
+    "background": 0,
+    "color": "scene-linear Rec.709",
+    "exposure": 0,
+    "method": "linear light group recombination"
+  },
+  "splits": {
+    "train": {
+      "metal": 7332807,
+      "dielectric": 52543715,
+      "smooth_dielectric": 851708,
+      "emitter": 2331473,
+      "cameras": 320,
+      "metal_fraction_of_valid": 0.1224654798754009,
+      "metal_fraction_per_camera_min_median_max": [
+        0.08190965418630514,
+        0.12304832481494594,
+        0.1840991613962571
+      ],
+      "cameras_with_both_classes": 320,
+      "unsupported_nonemitter": 0
+    },
+    "dev": {
+      "metal": 689114,
+      "dielectric": 4938916,
+      "smooth_dielectric": 93275,
+      "emitter": 203970,
+      "cameras": 30,
+      "metal_fraction_of_valid": 0.12244319948543274,
+      "metal_fraction_per_camera_min_median_max": [
+        0.09453138037024476,
+        0.11826642339676384,
+        0.18514610132646708
+      ],
+      "cameras_with_both_classes": 30,
+      "unsupported_nonemitter": 0
+    },
+    "test": {
+      "metal": 1142089,
+      "dielectric": 8205172,
+      "smooth_dielectric": 125099,
+      "emitter": 372739,
+      "cameras": 50,
+      "metal_fraction_of_valid": 0.12218434897666813,
+      "metal_fraction_per_camera_min_median_max": [
+        0.09033426079712041,
+        0.11835682445777523,
+        0.16573688298848951
+      ],
+      "cameras_with_both_classes": 50,
+      "unsupported_nonemitter": 0
+    }
+  },
+  "native_first_hit_rays": {
+    "interior": {
+      "n": 23444,
+      "depth_matches": 23444,
+      "slot_matches": 23444,
+      "normal_cosine_gt_0.98": 23444
+    },
+    "metal": {
+      "n": 2867,
+      "depth_matches": 2867,
+      "slot_matches": 2859,
+      "normal_cosine_gt_0.98": 2866
+    },
+    "polished_dielectric": {
+      "n": 456,
+      "depth_matches": 456,
+      "slot_matches": 456,
+      "normal_cosine_gt_0.98": 456
+    },
+    "occlusion_edge": {
+      "n": 556,
+      "depth_matches": 556,
+      "slot_matches": 538,
+      "normal_cosine_gt_0.98": 554
+    },
+    "emission": {
+      "n": 828,
+      "depth_matches": 828,
+      "slot_matches": 826,
+      "normal_cosine_gt_0.98": 828
+    }
+  },
+  "smoke_dev": [
+    "0210-0001",
+    "0074-0001",
+    "0148-0001",
+    "0087-0001",
+    "0238-0001",
+    "0198-0001",
+    "0093-0001",
+    "0301-0001",
+    "0367-0001",
+    "0110-0001"
+  ],
+  "all_label_decode_seconds": 6.379129425004066,
+  "render_seconds_grouped_400": 1096.4786630040107,
+  "render_seconds_native_check_4": 8.696667944008368,
+  "seconds_per_grouped_view": [
+    0.5891295870023896,
+    2.826803818999906,
+    2.929306476747661,
+    4.433230613998603
+  ],
+  "audit_sha256": "decfa903828e1710ee4d8e9371c76c9c85474dfe56d094b1fa1396509a0fce2f",
+  "evidence_tar_sha256": "2e54cc5f57872da657c28d7cf456045daf8abd3e4cb9e1fcae040bf52b8273b8",
+  "contact_preview": "metal-studio-development.png",
+  "preview_key": "Each pair shows tonemapped L0 radiance and RGB=(Metallic,Roughness,0.35 x Valid); only the ten development cameras.",
+  "reproduction": "All cameras/illumination derive from the same original geometry and linear light-group samples. Four independent native edits on two development cameras test source-radiance linearity.",
+  "windows_cpu_smoke": {
+    "audit_sha256": "b1edb18ae51e5a8537f5f0ced6600d729b0fa7fb0e75238a7e1f8ade38df60b4",
+    "status": "passed"
+  }
+}

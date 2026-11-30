@@ -118,8 +118,14 @@ def main():
     config.bake_manifest_split = args.subset
     splits = json.loads(args.manifest.read_text())
     train, test = load_camera_split(args.manifest, args.dataset/"transforms.json", "test")
-    names = {"train":train, "test":test, "smoke": train[:4],
-             "representatives":splits.get("representatives", [test[0],test[len(test)//2]])}[args.subset]
+    representatives = splits.get("representatives")
+    if representatives is None and args.subset == "representatives":
+        if not (args.manifest.parent/"aov-audit.json").is_file():
+            raise ValueError("Representative camera identities are missing")
+        spec = Path(__file__).resolve().parents[1]/"_docs/metal-studio-protocol.json"
+        indices = json.loads(spec.read_text())["render"]["representative_test_indices"]
+        representatives = [test[i] for i in indices]
+    names = {"train":train, "test":test, "smoke": train[:4], "representatives":representatives}[args.subset]
     if args.subset == "representatives" and not set(names)<=set(test):
         raise ValueError("Representative cameras outside test split")
     cams = EAGNvsDataset.LoadBlenderTransformsJson(config, args.dataset/"transforms.json", frame_names=names)
