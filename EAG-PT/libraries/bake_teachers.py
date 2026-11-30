@@ -44,16 +44,20 @@ def teacher_paths(folder, cameras, edited, *, require_manifest, split="train"):
     if not manifest_path.exists():
         if require_manifest:
             raise FileNotFoundError(manifest_path)
-        # Historical diffuse exports name the training-list position explicitly.
-        indices = {}
+        # Some archived renderers emit the camera stem, others the training-list index.
+        stems = {}
         for path in folder.glob("*denoised*.exr"):
-            match = re.fullmatch(r"camera(\d+)_spp\d+_radiance_duration.*_denoised.*\.exr", path.name)
-            if not match or int(match[1]) in indices:
+            match = re.fullmatch(r"(.+)_spp\d+_radiance_duration.*_denoised.*\.exr", path.name)
+            if not match or match[1] in stems:
                 raise ValueError(f"Ambiguous legacy teacher file: {path}")
-            indices[int(match[1])] = path
-        if set(indices) != set(range(len(cameras))):
+            stems[match[1]] = path
+        names = [c.name.replace("\\","/").rsplit("/",1)[-1] for c in cameras]
+        if len(set(names)) == len(names) and set(stems) == set(names):
+            return [stems[name] for name in names]
+        positions = [f"camera{i}" for i in range(len(cameras))]
+        if set(stems) != set(positions):
             raise ValueError("Incomplete legacy training-camera indices")
-        return [indices[i] for i in range(len(cameras))]
+        return [stems[name] for name in positions]
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
     if doc["version"] != 1 or doc["split"] != split or doc["edited_ply_sha256"] != digest(edited):
         raise ValueError("Teacher manifest has an incompatible version, split or model hash")

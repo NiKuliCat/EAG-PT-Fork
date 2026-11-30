@@ -2667,7 +2667,7 @@ class EmissionAwareGaussians:
         record_direct_maxs: list[float] = []
         record_indirect_means: list[float] = []
         record_indirect_maxs: list[float] = []
-        baking_teachers = getattr(tracer_config, "RENDER_FOR_LIGHT_BAKING", False)
+        baking_teachers = tracer_config.PBR_ENABLED and getattr(tracer_config, "RENDER_FOR_LIGHT_BAKING", False)
         teacher_records = []
         if baking_teachers and len({c.name for c in cameras}) != len(cameras):
             raise ValueError("Teacher rendering requires unique camera names")

@@ -19,6 +19,12 @@ def main():
     scores={str(s):read(run/f"score{s}/summary.json") for s in (64,1024)}
     lock=read(run/"frozen/lock.json")
     material=read(run/"test-material/results.json")
+    material_pairs=read(run/"test-material/material-paired.json")
+    for pair in material_pairs.values():
+        for estimate in pair.values():
+            if estimate is not None:
+                estimate["worst"]={frame:estimate["per_frame"][frame] for frame in estimate["worst"]}
+                del estimate["per_frame"]
     for result in [*scores.values(), material]:
         h=result.get("lock",result.get("lock_sha256"))
         if h!=sha256(run/"frozen/lock.json"):
@@ -56,7 +62,8 @@ def main():
         training[arm]["camera_sequence"]=receipt["sequence"]
     save(output/"metal-studio-results.json",{"linux_run":str(run),"identity":read(run/"identity.json"),
          "transport":read(run/"transport-decision.json"),"lock":lock,"training":training,"compute":budget,
-         "material":material,"decision":decision,"paired":per_pair,"scores":{s:t["models"] for s,t in scores.items()},
+         "material":material,"paired_material":material_pairs,"decision":decision,"paired":per_pair,
+         "scores":{s:t["models"] for s,t in scores.items()},
          "full_summary_sha256":{s:sha256(run/f"score{s}/summary.json") for s in scores}})
     import matplotlib
     matplotlib.use("Agg")

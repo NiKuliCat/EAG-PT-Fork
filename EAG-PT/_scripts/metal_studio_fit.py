@@ -106,6 +106,7 @@ def evaluate(views, model, renderer, full=False):
                 groups = metric.roughness_masks(rough.numpy(), mask)
                 measurements = metric.measure_materials(bc.cpu().numpy(), r[0].cpu().numpy(), base.numpy(),
                                                          rough.numpy(), mask, groups)
+                rows[name]["material_samples"] = {k: size for k, (_, size) in measurements.items()}
                 for k, (total, size) in measurements.items():
                     sums[k] += total
                     sizes[k] += size

@@ -1070,7 +1070,7 @@ def main(tracer_config: TracerConfig):
         RenderAndSave0Bounce1BouncePathTracingResults(
             edited_gaussians=edited_gaussians,
             cameras_to_render=nvs_dataset.train_set_cameras,
-            render_0_bounce=False,
+            render_0_bounce=not tracer_config.PBR_ENABLED,
             render_1_bounce=False,
         )
 

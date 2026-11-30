@@ -4,6 +4,7 @@
   "stage0": {
     "source": "Each original capture's supplied colored point cloud",
     "iterations": 30000,
+    "optimizer_updates": 30001,
     "normal_supervision": 0.5,
     "normal_consistency": 0.05,
     "training_images": "A light, train only",
@@ -11,7 +12,7 @@
     "point_cloud_caveat": "The source archives do not identify which camera observations contributed to their supplied reconstruction point clouds."
   },
   "models": {
-    "official_b0": "Pinned unmodified upstream diffuse optimizer and integrator, original light, 400 steps and 256 SPP",
+    "official_b0": "Pinned upstream diffuse optimizer and integrator, original light, iteration setting 400 (401 updates at indices 0 through 400), 256 SPP",
     "matched": "The rgb_only optimizer, learning rates, 16 SPP fixed cosine proposal and phase budgets in ../metal-studio-protocol.json",
     "loss_support": "Finite RGB, alpha > 0.5 and published emissive mask <= 0.5",
     "supervision": "RGB only for materials. No measured real-scene per-pixel material labels.",

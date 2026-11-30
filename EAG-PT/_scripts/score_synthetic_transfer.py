@@ -55,9 +55,16 @@ def material_scores(scene,run,split,inputs):
                 valid=covered&hit(depth)&(np.abs(arch-depth)<=.02)&(emit<=1e-6)
             target=[inputs.exr(label_root/k/(label+".exr"),RGB if i==0 else "scalar")
                     for i,k in enumerate(("BaseColor","Roughness","Metallic"))]
+            ambiguous=0
+            if scene=="kitchen":
+                # This historical export lacks a material-validity plane. Match the previously
+                # verified Kitchen material mask while counting visible ambiguous all-zero triples.
+                supported=np.maximum(np.abs(target[0]).max(axis=-1),np.maximum(np.abs(target[1]),np.abs(target[2])))>=1e-6
+                ambiguous=int((valid&~supported).sum())
+                valid &= supported
             with torch.no_grad():
                 prediction=materialpass(cameras[name],renderer,model)
-            out=dict(pixels=int(valid.sum()))
+            out=dict(pixels=int(valid.sum()),ambiguous_all_zero_pixels=ambiguous)
             for k,p,t in zip(("basecolor","roughness","metallic"),prediction,target):
                 a=p.detach().cpu().numpy()
                 a=a.transpose(1,2,0) if k=="basecolor" else a[0]
@@ -88,7 +95,9 @@ def material_scores(scene,run,split,inputs):
         results[v]=dict(aggregate=avg,pixels=n,gt_metal_pixels=npix,per_camera=rows,
                         optimized_channels=({"b0":"albedo","rgb_lambert":"BaseColor","rgb_arm":"BaseColor/Roughness/Metallic",
                                              "aov_pbr":SCENES[scene]["aov_channels"]})[v])
-    return dict(labels=len(selected),evaluation_cameras=len(names),results=results)
+    return dict(labels=len(selected),evaluation_cameras=len(names),results=results,mask=(
+        "Historical Kitchen nonemissive depth and nonzero joint material support; all-zero triples are ambiguous and counted per frame."
+        if scene=="kitchen" else "Source Valid material AOV, nonemissive, with native-to-archived depth agreement <= 0.02."))
 
 
 def main():

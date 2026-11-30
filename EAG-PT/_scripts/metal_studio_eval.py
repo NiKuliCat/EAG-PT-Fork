@@ -141,13 +141,49 @@ def locked(root, run):
     return info
 
 
+def paired_material(candidate, baseline):
+    """Camera bootstrap of pooled supported pixels; each camera is sampled as a whole."""
+    names = list(candidate)
+    draws = np.random.default_rng(0).integers(0,len(names),size=(2000,len(names)))
+    result = {}
+    for metric in ("basecolor_linear_mae","roughness_mae","roughness_boundary_mae","roughness_interior_mae",
+                   "mae_gt_positive","mae_gt_negative"):
+        count, numerators, per_frame = [], [], {}
+        for n in names:
+            a,b=candidate[n],baseline[n]
+            if metric.startswith("mae_gt"):
+                group=metric.removeprefix("mae_gt_")
+                counts=[x["metal"]["gt_"+group+"_pixels"] for x in (a,b)]
+                difference=a["metal"]["absolute_error_"+group]-b["metal"]["absolute_error_"+group]
+            else:
+                counts=[x["material_samples"][metric] for x in (a,b)]
+                difference=(a[metric]-b[metric])*counts[0] if counts[0] else 0.
+            if counts[0]!=counts[1]:
+                raise ValueError(f"Different material support for {n} {metric}")
+            count.append(counts[0])
+            numerators.append(difference)
+            if counts[0]:
+                per_frame[n]=difference/counts[0]
+        count, numerators = np.asarray(count),np.asarray(numerators)
+        weights=count[draws].sum(axis=1)
+        supported=weights>0
+        if not count.sum():
+            result[metric]=None
+            continue
+        distribution=numerators[draws].sum(axis=1)[supported]/weights[supported]
+        result[metric]={"pooled_delta":float(numerators.sum()/count.sum()),
+                        "ci95":np.quantile(distribution,[.025,.975]).tolist(),
+                        "worst":sorted(per_frame,key=per_frame.get,reverse=True)[:5],"per_frame":per_frame}
+    return result
+
+
 def material(root, run, output):
     import torch
     from libraries.classes import EmissionAwareGaussians
     info = locked(root, run)
     output.mkdir(parents=True, exist_ok=False)
     views = load_views(root, info["test"])
-    results = {}
+    results, all_rows = {}, {}
     keys = ["ar","init005","constant","lambert","b0","rgb_arm","rgb_lambert"]
     if info["metal_promoted"]:
         keys.append("arm")
@@ -161,13 +197,18 @@ def material(root, run, output):
             model.metallics = torch.full_like(model.metallics, .05)
         summary, rows = evaluate(views, model, make_renderer(model), full=True)
         results[key] = summary
+        all_rows[key] = rows
         save(output/(key+"-per-view.json"), rows)
     adoption = {"passed":False,"reason":"Training screen did not promote Metallic."}
     if info["metal_promoted"]:
         adoption = gate(results["init005"]["metal"],results["arm"]["metal"],.05)
         adoption["recall_positive"] = results["arm"]["metal"]["recall"] > 0
         adoption["passed"] &= adoption["recall_positive"]
+    pairs = [(a,b) for a,b in (("arm","init005"),("arm","ar"),("arm","rgb_arm"),("ar","constant")) if a in all_rows]
+    estimates={a+"-"+b:paired_material(all_rows[a],all_rows[b]) for a,b in pairs}
+    save(output/"material-paired.json",estimates)
     save(output/"results.json", {"models":results,"adoption":adoption,"lock":sha256(run/"frozen/lock.json"),
+                                 "paired_material_sha256":sha256(output/"material-paired.json"),
                                  "b0_note":"Only BaseColor was optimized; its R/M are loader defaults.",
                                  "lambert_note":"Only BaseColor fitted; R/M used by sampler come from ARM."})
 
