@@ -1,10 +1,21 @@
 # EAG-PT PBR 后续实验路线
 
-**下一轮优先做一个含非零金属真值的独立场景，同时用 Kitchen 已有输出定位原光高亮误差。** 两项结果汇合后，先做一次同预算的 diffuse 与 PBR 对照，再决定哪种方法进入五场景比较。最后用通过验收的模型做光照烘焙，测量零反弹渲染的画质和帧时。
+**2026-11-30 断电归档交接。下一次获准恢复实验后，先接续 Metal Studio 的 1024 SPP 双视角复核，再完成五场景的 RGB 同预算对照，最后验收 Kitchen S100 与 Metal Studio L2 的固定灯况烘焙。** 第一阶段已结束。第二阶段的材质与 64 SPP 三灯评估已通过。第三阶段已开始。第四阶段只完成了四步工程测试。
 
-制定日期为 2026-11-30。实验起点为分支 `feature/pbr-kitchen-render-loss` 的 `b4663cbfdd7f85d4e631e17798bdb48491370039`。文中“阶段一至四”表示**后续工作的执行顺序**。模型的 Stage 1、Stage 2 分别指现有 BaseColor/Roughness、Metallic 拟合入口。[已完成的四阶段验收](EAG-PT-PBR_Kitchen四阶段验收.md) · [原研究目标与实验矩阵](EAG-PT_实现框架与Baseline改进分析.md)
+路线起点为 `b4663cbfdd7f85d4e631e17798bdb48491370039`，分支为 `feature/pbr-kitchen-render-loss`。归档时的运行代码为 `507e5546d0c1fc79b7030cebacbc2d4e7baf651a`。下文“阶段一至四”指本路线的四项实验。Stage 0 指辐射与几何重建，AR 指 BaseColor 和 Roughness，ARM 再包含 Metallic。逐项数值、失败尝试和断电恢复点见[四阶段实验记录](EAG-PT-PBR_后续四阶段实验记录.md)。历史 Kitchen 验收和项目的原始目标分别见 [Kitchen 验收记录](EAG-PT-PBR_Kitchen四阶段验收.md)和[研究目标与实验矩阵](EAG-PT_实现框架与Baseline改进分析.md)。
 
-## 已验证的起点
+## 新会话从这里接手
+
+| 读取顺序 | 位置 | 要核对的问题 |
+|---|---|---|
+| 1 | Windows 工作区根目录下的 `Kitchen-render-loss/`，即本分支的独立工作树 | 在这里改代码和文档。相邻的 `EAG-PT-Fork/` 保留原开发现场。 |
+| 2 | Windows 工作区根目录下的 `PBR-roadmap-v1/power-archive-20261130/RECOVERY.md` 和 `VERIFIED.json` | 恢复说明给出两块物理盘的位置和完整校验方法。2026-11-30 21:34 北京时间的收据覆盖 39,771 个普通文件和 188 个软链接。 |
+| 3 | Linux 功能工作树的 `EAG-PT/_output/roadmap-v1/` | 这是原运行根目录。核对 `metal-studio-fit-v1/frozen/lock.json`、`metal-studio-fit-v1/score64/summary.json`、`kitchen-hdr/freeze.json` 及各场景已发布收据。 |
+| 4 | 本文末尾的“恢复运行与最终交付” | 按开机状态核验进程、选择恢复入口。正式运行沿用原目录，由驱动为中断的步骤建立新 attempt。 |
+
+当前最强的证据来自**有原生材质真值监督**的 Metal Studio。在 50 个留出视角下，独立改灯 L2 的全图线性 MAE 相对同预算 Lambert 下降 35.3%，金属区下降 60.5%。只用原光 RGB 拟合时，同一场景的 Metallic IoU 为 0.16323。下一轮需要分别回答高采样是否复现改灯收益、RGB 输入能否跨场景泛化，以及烘焙后能否同时达到画质与帧时目标。[留出材质指标](EAG-PT/_docs/metal-studio-heldout-materials.json) · [独立场景协议](EAG-PT/_docs/metal-studio-protocol.json)
+
+## 制定路线时已有的证据
 
 | 已有证据 | 后续实验怎样使用 |
 | --- | --- |
@@ -15,17 +26,16 @@
 
 Linux 运行目录按仓库内 `EAG-PT/` 计。冻结的 AR 输入是 `_output/kitchen-cache-750f68b-400/render/optimized-2d-gaussians_pbr_ar.ply`，SHA-256 为 `e57b23fc4cabef5d3c9216d1d9991e901b53ece00e3df58f652763991f00cc17`。ARM 输入是 `_output/kitchen-metallic-v1-400/metallic.ply`，SHA-256 为 `1d84d0b9528083b5a1548459b662f6433c8a5e5aa1561355ecf4caaf96403deb`。[缓存消融](EAG-PT-PBR_Kitchen二轮验证.md) · [Metallic 与高亮区域结果](EAG-PT/_docs/kitchen-stage2-metallic-results.md) · [Livingroom 结果](EAG-PT/_docs/livingroom-stage1-a8-results.json)
 
-## 执行顺序与决策
+## 当前优先级与完成条件
 
-| 优先级 | 实验 | 启动条件 | 完成后决定什么 |
+| 优先级 | 从哪里接续 | 要交付的结果 | 如何判定 |
 | --- | --- | --- | --- |
-| 第一阶段 A，优先 | 制作或引入独立金属场景，做监督数据与相机验收 | 可立即开始 | 数据合格后进入该场景的 AR → ARM 材质验证。 |
-| 第一阶段 B，并行 | Kitchen 原光 HDR 归因和单因素修复 | 可先读现有 EXR，GPU 只补缺少的对照 | 确定误差来自哪种表面、哪部分光传输，以及是否值得修改当前模型。 |
-| 第二阶段 | 在新场景验证含金属材质，与官方 diffuse 和等条件消融配对 | A 的数据合格。B 给出冻结版本或维持现有版本的决定 | 决定用于跨场景比较的候选版本，限定能够支持的结论。 |
-| 第三阶段 | 完成原规划的五场景、多光照比较 | 第二阶段的独立检验有可复现结果 | 决定哪些收益支持通用方法，哪些只适用于特定场景或监督条件。 |
-| 第四阶段 | 用通过验证的模型做光照烘焙与实时评估 | 候选、固定灯况和离线参考版本已锁定 | 给出离线质量、烘焙成本和实际帧时之间的取舍。 |
+| 已冻结 · 第一阶段 | 复用已发布的 Metal Studio 数据集和 Kitchen 传输决定 | 原生材质、三灯相机清单及 `freeze.json` | GGX 候选只消除了正向退化的 0.04289%，门槛为 50%。后续沿用原 ARM 和原 BRDF。 |
+| 先补齐 · 第二阶段 | 从 ARM/L1 开始完成剩余 11 个 1024 SPP 组合。沿用预先指定的 `0105-0001`、`0304-0001` | 24 个模型与灯况组合、48 个高采样输出、`score1024/summary.json`。随后做 L0 单反弹缓存开关对照并生成独立场景报告 | 高采样与 64 SPP 使用同一模型锁。逐视角报告增益方向和幅度。将两个相机分别与自身的 64 SPP 结果配对，若增益反向，记录差异并检查参考、采样和去噪。50 视角主结果保留原口径。 |
+| 已具备启动条件 · 第三阶段 | 复用 Kitchen 已锁定的拟合结果。断电后 Livingroom、LectureRoom 各从自己的 Stage 0 新开 B0，再接 FR 两景 | 各场景逐视角配对指标、五景汇总、LectureRoom 的单灯与双灯训练对独立 C 灯的比较 | 跨场景改灯主判断使用 RGB 同预算分支。Kitchen B、Livingroom B、LectureRoom C 中至少两个独立几何的 64 SPP 去噪线性 MAE 下降，才支持跨几何的方向一致性，同时报告退化场景与置信区间。 |
+| 最后验收 · 第四阶段 | 两个灯况已确定。等五个场景评分和第二阶段两档采样报告齐全 | 每个灯况各一份 3,000 步烘焙模型、独立 GT 画质、教师成本及 RTX 4090 实测帧时 | 两个灯况分别判断。540 × 360 下端到端 p95 ≤ 33.3 ms，且相对离线教师的对 GT 平均 PSNR 差 ≥ −1.0 dB。 |
 
-第一轮先冻结下列测量和比较方式。既有的 **−0.2 dB** 是 Kitchen 双光照 PSNR 的历史非劣门槛。下文新增的场景划分、预算及验收值，都是本路线的**建议预注册项**，在查看新测试结果前写入配置。若开发数据表明任务本身无法测量某个指标，记录原因、另立协议版本，保留原协议及结果。
+下列第一、二阶段的方法说明保留最初的设计依据。已执行的切分、预算和门槛以锁版协议及收据为准。后续新增候选应在训练或开发集提出假设，使用新的独立验证设计，保留这批已查看的测试结果。[独立场景协议](EAG-PT/_docs/metal-studio-protocol.json) · [实拍协议](EAG-PT/_docs/roadmap-real-splits/protocol.json) · [烘焙协议](EAG-PT/_docs/roadmap-baking-protocol.json)
 
 ## 第一阶段 A · 建立独立金属场景
 
@@ -68,12 +78,12 @@ Linux 运行目录按仓库内 `EAG-PT/` 计。冻结的 AR 输入是 `_output/k
 
 新建金属场景作为额外的有真值受控实验。原路线的五个基准场景分别承担以下任务。
 
-| 场景 | 可以检验的内容 | 优先补齐的证据 |
+| 场景及已冻结的 train/dev/test 相机数 | 可以检验的内容 | 下一步 |
 | --- | --- | --- |
-| b-kitchen | 完整材质、两个灯位、留出视角、HDR 和光照变化量 | 用冻结候选补齐同预算 Lambert 与官方 diffuse。专用窗编辑作为独立消融。 |
-| b-livingroom | 可监督区域的 BaseColor/Roughness、原光及 S110 的配准图像 | 增加同灯同预算的 diffuse 渲染。旧结果中的 8.16→30.31 dB 比较了是否执行光源编辑。 |
-| f-classroom、f-conference | 本地 FR 归档分别有 278、190 个原光相机。可做原光新视角和运行成本比较 | 先核查是否另有可配准的改灯参考。现有归档缺少显式配对改灯和 PBR AOV，相应栏记“无 GT”。编辑图可用于定性观察。 |
-| lectureroom | 原光、B-front、C-back 各有 99 个相机，现有清单位姿与内参逐项一致 | 核对线性图像、曝光、方向和遮挡，再按相机身份跨三种灯况划分。先做单灯训练→另灯留出。再试双灯共享材质→第三灯留出。 |
+| Kitchen · 342/8/50 | 原光 A 与改灯 B（S100），已有配准参考、材质和几何 | 三组拟合已锁定。完成 B0、RGB 同预算与独立 AOV 对照的 64/1024 SPP 渲染、评分。主实验关闭专用窗裁剪。 |
+| Livingroom · 342/8/50 | A 与 B（S110）有配准参考。原生材质标签只在部分区域有效 | 从原 Stage 0 重开 B0，再补 RGB 两组和 A/B 评估。仅在有效区域报告 BaseColor/Roughness。旧结果中的 8.16→30.31 dB 比较了是否执行光源编辑。 |
+| LectureRoom · 74/12/13 | 三灯各有 99 个相机。原光 A、B-front（301）、C-back（302）共享相机身份 | 复用已完成的 Stage 0 与 B 灯训练侧校准，重开官方 B0。固定总步数，比较 A 单灯和 A+B 双灯共享材质对 C 的泛化。C 使用规定的单位增益，RGB 只在评分时读取。 |
+| Classroom · 208/35/35，Conference · 142/24/24 | FR 已通过源数据校验，两景分别有 278、190 个原光相机 | 各跑独立 Stage 0、B0、RGB 同预算两组和原光留出评分。材质真值和配准改灯 GT 两栏填“无 GT”。 |
 
 先在五场景填齐“官方 B0／同预算 Lambert／锁定 PBR”三列，按场景分别给原光、改灯和耗时。进入多光照训练时共享几何与材质，仅用训练相机估计各训练灯况的光源参数。第三灯使用预先给定、可复核的编辑条件，另报其来源。保留原设计的 A2 发光正则、A3 几何正则、A4 多光照共享材质为后续消融，分别在发光掩码、几何或跨灯一致性被诊断为主要误差时启动。一次只加入一个因素，胜出的设置再跨场景复测。高采样成本用固定代表角抽查，64 SPP 与 1024 SPP 的表格独立列示。
 
@@ -81,22 +91,93 @@ Linux 运行目录按仓库内 `EAG-PT/` 计。冻结的 AR 输入是 `_output/k
 
 ## 第四阶段 · 光照烘焙与实时验收
 
-1. **先校准烘焙入口。** 现有 shell 示例指向 diffuse 检查点。为锁定的 PBR 模型和一个明确灯况输出对应的 `edited.ply`，使用同灯况的 A8 结果作离线教师。当前 Python 入口用 `camera(\d+)` 排序 `*duration*` 后按位置关联，与 A8 的 `0024-0045` 等相机名存在错配风险。改为每个训练相机显式匹配唯一去噪线性 EXR，检查相机 ID、位姿、内参、分辨率和文件指纹。先用 4 个训练相机打乱文件顺序，验证映射仍然正确。
-2. **分灯况建立训练集。** 先用通用 ARM、关闭窗裁剪做通路验证，再对 Kitchen 与一个独立场景各选定灯况单独烘焙。若交付含窗裁剪，随模型保存窗面、原场景高斯数量与开关，并核对教师、烘焙优化、零反弹推理的可见性一致。教师只用训练相机。留出教师图和同源 GT 单独用于评估。先以 64 SPP 小规模检查流程，再根据试跑耗时确定全训练集教师 SPP，用固定 1024 SPP 代表角估计其误差。
+1. **复用已验证的教师读取入口。** Livingroom 已完成 1 SPP、四个训练相机打乱顺序的四步冒烟测试。正式入口按相机身份读取该灯况的教师 EXR。Kitchen S100 与 Metal Studio L2 各自从四个训练相机的 64 SPP 试跑开始，核对相机、教师和编辑 PLY 的指纹。[正式驱动](EAG-PT/_scripts/run_roadmap_baking.py)
+2. **按已锁定的灯况生成教师。** Kitchen S100 使用通用材质与物理灯球，关闭窗裁剪。Metal Studio L2 使用监督 ARM 的冻结 PLY。训练相机各自生成 64 SPP、7 次反弹的去噪线性教师。留出相机与两个 1024 SPP 代表视角单独生成评估图，分别与离线教师和同灯况 GT 对齐。
 3. **训练并核验。** 以对应灯况的编辑后模型起步，3000 步仅拟合 radiance。重载 PLY 核查几何、透明度、发光和材质。对同一批留出相机分别比较“烘焙预测对教师”和“烘焙预测、离线教师各自对独立 GT”，保留高光、阴影和灯边缘的失败图。把固定灯况模型、准备教师的 GPU 时间、烘焙时间和模型体积一并交付。
-4. **测真正的帧时。** 在同一 RTX 4090、同分辨率上预热，使用 CUDA 同步计时，多次遍历留出相机。单列纯渲染和端到端帧时、p50/p95、FPS 与显存。将图像保存与统计指标的时间另计。建议首个交付目标定为 **540 × 360 下 p95 ≤ 33.3 ms**，同时在同一独立 GT 上，烘焙图的平均 PSNR 较去噪离线教师下降不超过 1 dB，另报线性 HDR 和 LPIPS。若速度达标但高光明显恶化，交付离线版本并记录烘焙质量差距。对固定灯况测得的帧率单独标注。
+4. **测真正的帧时。** 在同一 RTX 4090、同分辨率上预热，使用 CUDA 同步计时，多次遍历留出相机。单列纯渲染和端到端帧时、p50/p95、FPS 与显存。将图像保存与统计指标的时间另计。协议将首个交付目标定为 **540 × 360 下 p95 ≤ 33.3 ms**，同时在同一独立 GT 上，烘焙图的平均 PSNR 较去噪离线教师下降不超过 1 dB，另报线性 HDR 和 LPIPS。若速度达标但高光明显恶化，交付离线版本并记录烘焙质量差距。对固定灯况测得的帧率单独标注。
 
-实现入口见 [教师渲染与烘焙示例](EAG-PT/_scripts/light-baking.sh)、[教师图加载与烘焙训练](EAG-PT/light-baking.py) 和 [相机切分与渲染实现](EAG-PT/libraries/classes.py)。LectureRoom 默认加载路径存在训练与测试相机重合的风险，执行新视角评估前须以实际清单验证集合互斥。
+正式的教师、拟合与计时由[烘焙实现](EAG-PT/_scripts/roadmap_bake.py)和[烘焙协议](EAG-PT/_docs/roadmap-baking-protocol.json)定义。逐场景查看 `result.json` 的 `quality_passed` 和 `timing_passed`。五场景的方向门用于判断跨场景主张，双灯况可以各自给出烘焙工程结果。
 
-## 下一次开工与最终交付
+## 恢复运行与最终交付
 
-第一批应交付三份可供下一次运行直接读取的文件。新场景的 `cameras-and-lights.json` 保存相机 ID、三种灯况及 train/dev/test 身份；`aov-audit.json` 保存通道语义、原生材质覆盖和配准检查；Kitchen 的 `hdr-attribution.json` 保存模型、种子、相机、区域像素数及误差贡献。新场景训练、评价和后续烘焙均读取同一份划分清单。现有入口如仅支持默认取模划分，应先接通显式帧列表，并核对程序实际加载的 ID 与清单一致。
+### 第一次连接时只读核验
 
-| 顺序 | 具体交付 | 排期依据 |
-| --- | --- | --- |
-| 1 | 冻结 AR/ARM 哈希、新场景光照/相机切分、候选对照与评价协议。并行产出新场景 AOV 小样及 Kitchen 八帧 HDR 复算表。 | 优先采用现有 EXR。GPU 用于资产小样和缺失分量。 |
-| 2 | 完成新场景数据发布与 Stage 0 冒烟。Kitchen 提交一张逐表面、逐传输项的归因表。 | 各用一小组相机实测单位成本，再估算剩余任务。 |
-| 3 | 新场景运行独立 30/400 步筛选与正式拟合。Kitchen 只验证诊断支持的单因素修复。冻结正式版本。 | 每个训练预算独立新建优化器。为 1024 SPP 代表角单独计费。 |
-| 4 | 发布同预算三组对照、五场景结果与多光照留出结果，再发布固定灯况烘焙模型、帧时和画质表。 | 离线预算按“模型数 × 灯况数 × 相机数 × 实测每帧时间”估算。区分设备时间、并发墙钟和训练时间。 |
+归档记录的是 2026-11-30 21:02 挂起时的状态。新会话先按 Windows 工作区的 `EAG-PT-Linux_远程连接说明.md` 连接，在功能工作树的 `EAG-PT/` 子目录运行以下命令。把启动标识与备份内 `paused-processes.json` 的 `boot_id` 对照。若仍是同次开机且原队列仍在，先核对原进程组及其启动时间，只选择一种恢复方式。若已重启，原 PID 已过期，从磁盘收据接续。之后各代码块的 shell 变量沿用同一终端。
 
-仍按 **Windows 修改与静态检查 → Git 功能分支推送 → Linux 独立工作树快进并核对完整提交号 → RTX 4090 运行** 的流程。每次运行使用新的输出目录，保存配置、输入/输出指纹、相机序列、逐步损失、逐帧指标、计时、显存和日志。Git 保留协议、精简指标和结论，Linux 保留 PLY、EXR、完整日志。最终用三份可独立复核的结果作结，分别回答材质与 HDR 误差来自哪里、同预算跨场景改灯能提高多少，以及固定灯况烘焙能达到什么画质与帧时。
+```bash
+git branch --show-current
+git rev-parse HEAD
+git status --short
+cat /proc/sys/kernel/random/boot_id
+R="$(realpath _output/roadmap-v1)"
+STUDIO="$R/metal-studio-fit-v1"
+DECISION="$STUDIO/score64/summary.json"
+TRANSPORT="$R/kitchen-hdr/freeze.json"
+findmnt -T "$R"
+sha256sum "$DECISION" "$STUDIO/metal400/model.ply"
+find -L "$STUDIO/spp1024" -mindepth 3 -maxdepth 3 -name receipt.json | wc -l
+```
+
+归档时上面两份文件的 SHA-256 依次为 `f878857b7cb62cab3f37a3628fa1c7e8f75f4d29b096c34d75d3181390e8ed5b` 和 `134292d4fd5bd7b2820e3f3f79ec1e5e61dbfe0ec95eca346bae3a8c929bc297`，1024 SPP 完成收据共 13 份。若数量已有增长，先核对新增发布物再更新起点。若原盘缺文件，按本地 `RECOVERY.md` 找到独立磁盘副本并校验，保留原目录层级及软链接。恢复同一组实验时沿用既有身份文件、模型锁和目录名。代码改动仍在 Windows 检查并推送，Linux 使用 `git pull --ff-only origin feature/pbr-kitchen-render-loss` 后核对完整提交号。单纯更新文档不会改变历史实验的运行提交。
+
+### 下一次明确继续实验后执行
+
+以下为**重启后的顺序运行**示例。先激活 `EAG-PT` 环境和 CUDA 12.8，在 RTX 4090 检查驱动及已编译 tracer。归档中的 `paused-processes.json` 留有各队列原启动参数和所用路径。运行前确认没有另一个驱动写同一组输出，每次以新日志记录退出码。
+
+```bash
+source ~/anaconda3/etc/profile.d/conda.sh
+conda activate EAG-PT
+set -euo pipefail
+export CUDA_HOME=/usr/local/cuda-12.8
+export PATH="$CUDA_HOME/bin:$PATH"
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:$CUDA_HOME/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export EAG_PT_PATH_SEED=0
+export PYTHONPATH="$R/tracer-matched:$PWD/_output/tracer-lib:$PWD"
+nvidia-smi
+python -c "import torch, eag_pt_tracer_optix; print(torch.cuda.get_device_name(0), torch.version.cuda, eag_pt_tracer_optix.__file__)"
+```
+
+**独立场景。** 先从原运行目录接续。驱动检查已发布步骤并跳过，未发布的步骤写入新的 `attempts/` 子目录。1024 SPP 补齐后，使用 12 个 L0 训练相机拟合入射光校正，在 50 个留出相机上用同一份 64 SPP 单反弹样本比较开关，分别报告线性 MAE 和 PQ L1。缓存实验只回答原光单反弹问题。[训练与评估驱动](EAG-PT/_scripts/run_metal_studio.py) · [缓存协议](EAG-PT/_docs/metal-studio-cache-protocol.json)
+
+```bash
+python -u -m _scripts.run_metal_studio --dataset "$R/metal-studio-v1" \
+  --run "$STUDIO" --bundle "$R/official-b0" --transport-receipt "$TRANSPORT" --phase all
+```
+
+核对 `score1024/summary.json` 的模型锁、两个相机和 48 个输出，再核对 `l0-cache/{summary,fit,frames}.json`。首次出报告使用下列命令。完整报告已经存在时直接复用，报告目录只有部分文件时给本次报告指定新的目录名。验收文件是 `metal-studio-results.json`、`metal-studio-results.md` 和 `metal-studio-loss.png`。
+
+```bash
+python -u -m _scripts.report_metal_studio --run "$STUDIO" --output "$STUDIO/report"
+```
+
+**五场景。** 合成场景沿用阶段优先的原调度顺序。同预算 RGB 组共 800 步，分两个 400 步阶段，从同一几何和相机序列起步。两次中断的 B0 均须从各自的 Stage 0 重新执行设置为 400 的官方训练循环（401 次更新）。归档日志的 iter160 和 iter140 分别属于 Livingroom 与 LectureRoom，只能定位中断进度。运行根与相机切分应和原收据一致。[合成驱动](EAG-PT/_scripts/run_synthetic_transfer.py) · [实拍队列](EAG-PT/_scripts/queue_real_scene_transfer.py)
+
+```bash
+export PYTHONPATH="$R/tracer-matched:$PWD"
+for phase in fit render64 render1024 score; do
+  for scene in kitchen livingroom; do
+    python -u -m _scripts.run_synthetic_transfer --scene "$scene" \
+      --run "$R/benchmark-$scene" --phase "$phase" \
+      --stage2-decision "$DECISION" --transport-decision "$TRANSPORT"
+  done
+done
+python -u -m _scripts.queue_real_scene_transfer --roadmap "$R" --stage2-run "$STUDIO"
+```
+
+正式合成结果在 `benchmark-{kitchen,livingroom}/scores/`。实拍三景分别在 `benchmark-<scene>/A/scores/`，LectureRoom 双灯训练另有 `benchmark-lectureroom/AB/scores/`。核对各目录中的 `results.json` 和 `per-view.json`，对齐相机、训练监督与灯况。第三阶段读取已发布的 64 SPP 决定即可接续，若需与第二阶段共用一张卡，可按显存与实际用时安排，保留各自独立的运行日志。
+
+**汇总及烘焙。** 五景材料齐全，且独立场景 64/1024 SPP 评分使用同一把模型锁后，从同一运行目录执行以下命令。查看 `cross-scene/five-scene.json` 的 `two_geometry_direction_gate`、各场景差值及区间，再分别读取 `baking-kitchen/result.json` 和 `baking-metal-studio/result.json` 的画质与帧时判定。两个结果写出后驱动生成 `completed.json`，其中也可能包含未达标的测量。[汇总与烘焙驱动](EAG-PT/_scripts/finish_roadmap.py)
+
+```bash
+python -u -m _scripts.finish_roadmap --root "$R"
+```
+
+### 后续研发方向如何取舍
+
+| 后续观察 | 研究方向与后续证据 |
+|---|---|
+| 有监督改灯收益在高采样下保持，但 RGB 材质精度仍低 | 优先从 LectureRoom 的 A 与 A+B 等预算对比判断第二种光照能否改善独立 C 灯。真实场景没有材质真值，参数精度的验证仍放在带原生 AOV 的受控场景。 |
+| 配准改灯场景中，方向一致的几何少于两个 | 报告逐景结果和退化最大的配对相机，用开发数据检查配准、光源强度和直接／间接误差，再选一个因素做新对照。发光正则、几何正则和入射光缓存分别评估。 |
+| 烘焙速度或画质未达标 | 若主要是帧时，分开看纯渲染和端到端 p50/p95。若主要是画质，对比教师、烘焙图与 GT 的高光和阴影。保留本次离线版本、实测差距和预注册门槛。 |
+
+后续每次交接都在实验记录中写明运行提交、输入及模型哈希、完成收据、相机切分、逐帧分数、峰值显存、耗时与 Linux 输出目录。Git 保存配置和精简结论，训练机保存 PLY、EXR、完整日志及运行收据。

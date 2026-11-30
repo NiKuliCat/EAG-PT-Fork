@@ -1,13 +1,15 @@
 # EAG-PT PBR 后续四阶段实验记录
 
-本轮从 `b4663cbfdd7f85d4e631e17798bdb48491370039` 的已验 Kitchen 和 Livingroom 结果出发。训练机为 `eag-linux` 的 RTX 4090，Linux 实验根目录为 `/home/slam/EAG-PT/Kitchen-render-loss/EAG-PT/_output/roadmap-v1/`。下表以已写出的结果文件为准。[实验路线与晋级条件](EAG-PT-PBR_后续实验路线.md)
+**截至 2026-11-30 21:34（北京时间）归档，Metal Studio 的有监督材质恢复和 64 SPP 三灯留出评估已通过。** 高采样复核尚余 11 个模型与灯况组合。五场景比较已有拟合结果，正式烘焙和帧时测量尚未启动。[后续路线、恢复顺序与验收条件](EAG-PT-PBR_后续实验路线.md)
+
+本轮从 `b4663cbfdd7f85d4e631e17798bdb48491370039` 的 Kitchen 和 Livingroom 结果出发。断电前归档的功能分支为 `feature/pbr-kitchen-render-loss`，代码提交为 `507e5546d0c1fc79b7030cebacbc2d4e7baf651a`。实验使用 RTX 4090，以下 Linux 产物均以源码运行目录 `EAG-PT/` 下的 `_output/roadmap-v1/` 为根。AR 表示拟合 BaseColor 和 Roughness，ARM 进一步拟合 Metallic，B0 为官方漫反射基线。
 
 | 阶段 | 已验证 | 完成该阶段还需取得的证据 |
 |---|---|---|
 | 一 A，独立金属场景 | Metal Studio 完整发布。400 个相机共享三灯位姿，320/30/50 个训练、开发、测试身份互斥。4,404 份 EXR 已全部解码。 | 已通过数据门。 |
 | 一 B，Kitchen 原光 HDR | 八帧复算、四个开发视角、两个 1024 SPP 代表视角的双种子、Cycles 参考和单因素修复筛选均已完成。 | 已发布 `kitchen-hdr/freeze.json`，继续采用原 ARM 和原渲染器。 |
-| 二，独立材质恢复 | 八组模型、三灯、50 个相机的 1,200 个 64 SPP 输出已正式评分，400 步 ARM 通过采纳门和独立改灯机制比较。 | 两个代表角的 1024 SPP 复核及独立原光单反弹缓存消融。 |
-| 三，五场景 | 三个真实场景已完成 Linux 全量归档校验。Kitchen/Livingroom 几何与材质逐字段核对。Kitchen 和 LectureRoom 均于 16:59 进入正式运行。 | 各景 B0、同预算 Lambert/PBR、LectureRoom 双灯训练的独立 C 灯评分。 |
+| 二，独立材质恢复 | 八组模型、三灯、50 个相机的 1,200 个 64 SPP 输出已正式评分，400 步监督 ARM 通过采纳门和独立改灯比较。1024 SPP 已发布 13/24 个组合，即 26/48 个视角输出。 | 其余 22 个高采样输出、完整高采样评分和 L0 单反弹缓存消融。 |
+| 三，五场景 | Kitchen 三组拟合已锁版，LectureRoom 已完成 Stage 0 和 B 灯校准。Livingroom 和 LectureRoom 分别停在官方 B0 拟合。FR 两景完成源数据核验。 | 合成双灯比较、实拍原光比较、LectureRoom 独立 C 灯评分以及五景汇总。 |
 | 四，固定灯况烘焙 | 已用 Livingroom 四个训练相机打乱顺序读回教师并实际更新四步。导出 201,000 个高斯，16 个非 radiance 字段逐字节一致。该次工程测试用 1 SPP。 | 两个锁定灯况的 64 SPP 试跑、全训练集教师、各 3,000 步烘焙、独立 GT 评分和单卡正式帧时。 |
 
 ## 第一阶段 A 的验收
@@ -36,7 +38,7 @@
 | Metallic 预算 | 类别平衡 MAE 变化 | 负类 MAE 变化 | 结论 |
 |---|---:|---:|---|
 | 30 步 | −0.404690 | −0.047100 | 训练集筛选通过。 |
-| 从同一 AR 独立重开 400 步 | −0.497067 | −0.047872 | 正式 PLY 已产生；采纳取决于留出评估。 |
+| 从同一 AR 独立重开 400 步 | −0.497067 | −0.047872 | 正式 PLY 已发布，并通过下文的 50 视角材质及三灯留出评估。 |
 
 400 步模型 SHA-256 为 `134292d4fd5bd7b2820e3f3f79ec1e5e61dbfe0ec95eca346bae3a8c929bc297`。各组相机序列、逐步损失和输入输出指纹保存在 Linux 实验根目录下的 `metal-studio-fit-v1/`。
 
@@ -66,6 +68,20 @@
 
 1,200 个输出的机器可读表为 `metal-studio-fit-v1/score64/summary.json`，SHA-256 为 `f878857b7cb62cab3f37a3628fa1c7e8f75f4d29b096c34d75d3181390e8ed5b`。根据该决定，第四阶段的两个固定灯况选为 Kitchen S100 与 Metal Studio L2。
 
+L2 逐相机核对显示，相对同预算监督 Lambert，监督 ARM 在 50/50 个视角的全图和真金属区域上均降低了线性 MAE。全图按相机等权平均后下降 **35.3%**，金属区域按 1,142,089 个有效像素汇总后下降 **60.5%**，平均去噪 PSNR 提高 **4.941 dB**。仅用原光 RGB 训练的 PBR 在 L2 也有较小的改灯收益，但其 Metallic IoU 为 0.16323。后续用五场景检验 RGB 监督的改灯泛化。物理材质本身的精度仍需在具备材质真值的场景上衡量。
+
+展示图使用预先选定的留出相机 `0105-0001` 和 `0304-0001`。两张图均来自正式 64 SPP 评分。可从 **Windows 工作区根目录** 找到以下文件。
+
+| 本地文件 | 内容 |
+|---|---|
+| `PBR-roadmap-v1/figures/metal-studio-l2-relighting.png` | 同一相机下并排显示 Lambert、监督 PBR 和 Cycles 真值。统一的 sRGB 显示变换便于检查球体倒影和方块边缘高光。 |
+| `PBR-roadmap-v1/figures/metal-studio-l2-heldout-metrics.png` | 50 个留出视角的全图及金属区域配对误差。 |
+| `PBR-roadmap-v1/figures/metal-studio-l2-source/metrics.json` | 作图所用全部逐相机分数、两个展示相机的源图哈希及正式汇总指纹。 |
+
+### 1024 SPP 复核的断点
+
+相同的两个预定相机参加全部 24 个模型与灯况组合。归档收据记载 `ar`、`constant`、`lambert`、`b0` 已分别完成 L0、L1、L2，`arm` 已完成 L0。中断时正在渲染 `arm/L1`，该组合尚无完成收据。剩余组合为 `arm` 的 L1、L2，以及 `arm_lambert`、`rgb_arm`、`rgb_lambert` 各自的 L0、L1、L2。高采样正式汇总和原光缓存开关实验均待完成。[独立场景评估协议](EAG-PT/_docs/metal-studio-protocol.json) · [缓存消融协议](EAG-PT/_docs/metal-studio-cache-protocol.json)
+
 ## Kitchen 误差归因
 
 八帧原光的去噪线性 MAE 在开启拟合的 Metallic 后增加 0.007485。开发训练相机预先选为 261、282、341、389，其中 261 和 282 用于 1024 SPP 与独立种子对照。在 64 SPP、使用数据集原光参考时，四帧的 ARM−AR 去噪 MAE 差值分别为 +0.09689、−0.02746、+0.00066、−0.00179。这个分布要求结合逐帧光传输和采样波动解释均值。[相机与种子协议](EAG-PT/_docs/hdr_protocol.json)
@@ -76,11 +92,34 @@
 
 四个开发视角的原光去噪线性 MAE 分别为 AR 0.095458、原 ARM 0.112483、修复后 ARM 0.112475。单因素 GGX 修复只消除正向退化的 **0.04289%**，晋级要求为 50%。原光和改灯去噪 PSNR 相对原 ARM 的差值为 −0.00285、−0.01454 dB，两项均通过 −0.2 dB 保护线。按预注册规则停止该候选，不使用新相机追加筛选。后续采用 `selected_exact_ggx=false`，冻结 ARM PLY 的 SHA-256 为 `1d84d0b9528083b5a1548459b662f6433c8a5e5aa1561355ecf4caaf96403deb`。
 
-## 后续结果位置
+## 第三阶段 · 五场景各自的恢复点
 
-| 结果 | Linux 相对实验根目录的路径 |
-|---|---|
-| Kitchen 完整归因、候选与冻结决定 | `kitchen-hdr/hdr-attribution.json`、`kitchen-hdr/freeze.json` |
-| 独立材质训练与正式留出 | `metal-studio-fit-v1/metal30/receipt.json`、`metal-studio-fit-v1/score64/summary.json`、`metal-studio-fit-v1/score1024/summary.json` |
-| 公开基准的逐帧结果与五景汇总 | `benchmark-*/`、`cross-scene/five-scene.json` |
-| 两个固定灯况的单独结果 | 对应 `baking-*/result.json`；两项完成后记录于 `completed.json` |
+Metal Studio 提供有原生材质真值的独立验证。下表的五个基准场景另行统计。截止归档，五景的正式汇总尚未生成。
+
+| 基准场景 | 已落盘 | 中断位置及尚缺的证据 |
+|---|---|---|
+| Kitchen | 官方 B0 完成 401 次更新，仅 RGB 的同预算 Lambert 与 PBR 各完成 800 步。三组拟合、已有 AOV 材质及原光／改灯模型已锁版。 | 复用模型进行 A、B 两灯的 64 SPP 留出渲染、1024 SPP 代表角复核和统一评分。B 对应 Kitchen S100。 |
+| Livingroom | Stage 0、已有监督材质和 A、B 两灯的监督 PBR 模型已发布。B 对应 S110。 | B0 最后一条落盘进度为 `iter160`。该次拟合未写出可恢复的中途 PLY。重启后从原 Stage 0 重做 B0，再完成 RGB 两臂及原光／改灯比较。原生标签只覆盖部分可见材质，Metallic 全零。 |
+| LectureRoom | 30,000 步 Stage 0、源数据审计、基于训练相机的 B 灯校准均已发布。A、B、C 灯按相机身份配准。 | B0 最后一条落盘进度为 `iter140`，同样须从已发布 Stage 0 重做当前 B0。随后完成 A 单灯与 AB 双灯的 RGB Lambert/PBR 拟合，独立 C 灯用于留出评分。 |
+| Classroom（FR） | 原光输入与相机划分已通过源数据审计。 | 正式训练尚未启动。该数据仅支持原光新视角比较，缺少配对改灯 GT 和材质 AOV。 |
+| Conference（FR） | 原光输入与相机划分已通过源数据审计。 | 正式训练尚未启动。与 Classroom 一样，仅按具备 GT 的项目评分。 |
+
+上述两条 `iter` 值是中断日志的最后可见记录。两次中断的官方 B0 都没有保存对应的 Adam 状态。已发布阶段、日志和未完成的尝试目录均在存档内。[合成场景驱动](EAG-PT/_scripts/run_synthetic_transfer.py) · [实拍场景驱动](EAG-PT/_scripts/run_real_scene_transfer.py)
+
+## 第四阶段 · 正式烘焙前的证据
+
+Livingroom 四视角测试已经验证相机名与教师图的对应关系、radiance 更新和其余字段的冻结。Kitchen S100 与 Metal Studio L2 的全训练集教师、每景 3,000 步烘焙和独立 GT 评分尚未产生。当前没有正式实测 FPS，实时画质和时延结论应等待这两个固定灯况的测量。[烘焙与计时协议](EAG-PT/_docs/roadmap-baking-protocol.json)
+
+## 存档与结果索引
+
+2026-11-30 21:02 挂起四个实验进程组，共 11 个进程。21:34 完成两块物理 NVMe 的独立归档和刷盘。39,771 个普通文件（39,135,560,600 字节）在工作盘和备份盘上逐一通过 SHA-256 比对，188 个软链接均核对，未发现悬空目标。归档包括工作树、Git 分支完整历史、合成与实拍输入、目录外起始模型、已完成与中断的尝试。Windows 工作区的 `PBR-roadmap-v1/power-archive-20261130/VERIFIED.json` 保存收据，`PBR-roadmap-v1/power-archive-20261130/RECOVERY.md` 保存实际归档位置和还原方法。
+
+| 状态 | 证据 | Linux 相对实验根目录的路径 |
+|---|---|---|
+| 已归档 | Kitchen 误差归因与冻结决定 | `kitchen-hdr/hdr-attribution.json`、`kitchen-hdr/freeze.json` |
+| 已归档 | Metal Studio 数据发布、模型锁定、材质留出结果 | `metal-studio-v1/aov-audit.json`、`metal-studio-fit-v1/frozen/lock.json`、`metal-studio-fit-v1/test-material/results.json` |
+| 已归档 | 三灯 64 SPP 正式评分、13 个 1024 SPP 组合的完成收据 | `metal-studio-fit-v1/score64/summary.json`、`metal-studio-fit-v1/spp1024/<模型>/<灯况>/receipt.json` |
+| 已归档 | Kitchen 锁定模型、LectureRoom Stage 0 与 B 灯校准、三个实拍场景源数据审计 | `benchmark-kitchen/model-lock.json`、`benchmark-lectureroom/stage0/iter30000-plys/optimized-2d-gaussians.ply`、`benchmark-lectureroom/B-calibration/receipt.json`、`real-source-audit/` |
+| 待生成 | 1024 SPP 完整汇总、L0 单反弹缓存消融 | `metal-studio-fit-v1/score1024/summary.json`、`metal-studio-fit-v1/l0-cache/summary.json` |
+| 待生成 | 五场景逐景评分与汇总 | 合成场景 `benchmark-<场景>/scores/results.json`，实拍场景 `benchmark-<场景>/<训练灯况>/scores/results.json`，最后为 `cross-scene/five-scene.json` |
+| 待生成 | 两个固定灯况的烘焙结果与总收据 | `baking-kitchen/result.json`、`baking-metal-studio/result.json`、`completed.json` |
