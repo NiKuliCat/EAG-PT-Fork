@@ -115,6 +115,7 @@ def main():
             return [sys.executable,"0-radiant-scene-reconstruction.py","--NVS_DATASET_PATH",data,
                     "--NVS_CAMERA_SPLIT",split,"--NVS_EVAL_SPLIT","dev",
                     "--DATASET_IS_SYNTHETIC","true","--ITERATION",iteration,"--SAVE_ITER0_RENDERS","false",
+                    "--RECORD_TRAINING_TRACE","true",
                     "--LOSS_NORMAL_SUPERVISION",.5,"--LOSS_NORMAL_CONSISTENCY",.05,
                     "--OUTPUT_FOLDER_SUFFIX",os.path.relpath(out,Path("_output").resolve())]
         def preflight(out):
@@ -133,7 +134,7 @@ def main():
             return stage0(out,data,data/"split.json",0)
         execute(run,run/"preflight",["iter0-plys/optimized-2d-gaussians.ply","main-duration.py"],preflight)
     if args.phase in ("fit","all"):
-        execute(run,run/"stage0",[s0ply,"main-duration.py"],lambda out:
+        execute(run,run/"stage0",[s0ply,"main-duration.py","training-trace.json"],lambda out:
                 stage0(out,run/"legacy",root/"cameras-and-lights.json",30000))
         s0path = run/"stage0"/s0ply
         for mode in ("ar","metal30","metal400","lambert"):

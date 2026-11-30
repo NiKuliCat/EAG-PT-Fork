@@ -134,6 +134,7 @@ class TracerConfig(BaseConfig):
         # [training]
 
         self.SAVE_ITER0_RENDERS: bool = True
+        self.RECORD_TRAINING_TRACE: bool = False
 
         # [loss]
 

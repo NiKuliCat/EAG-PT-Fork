@@ -3232,6 +3232,7 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
         # [prepare SampleRenderer()]
 
         sample_renderer = eag_pt_tracer_optix.SampleRenderer()
+        training_trace = [] if getattr(tracer_config, "RECORD_TRAINING_TRACE", False) else None
 
         # for iter in tqdm.tqdm(range(tracer_config.ITERATION + 1)):
         for iter in range(tracer_config.ITERATION + 1):
@@ -3475,6 +3476,9 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             optimizer.step()
 
             time_backward_end = time.perf_counter()
+            if training_trace is not None:
+                training_trace.append({"update": iter + 1, "camera": random_train_camera.name,
+                                       "loss": float(loss.detach())})
             record_backward_durations.append(time_backward_end - time_backward_start)
 
             # [save results]
@@ -3535,6 +3539,9 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                         / f"iter{iter}-images",
                     )
 
+        if training_trace is not None:
+            with (tracer_config.OUTPUT_FOLDER_PATH / "training-trace.json").open("x", encoding="utf-8") as f:
+                json.dump(training_trace, f, allow_nan=False)
         record_file_path = tracer_config.OUTPUT_FOLDER_PATH / "optimization/_records.py"
         record_file_path.parent.mkdir(parents=True, exist_ok=True)
         with open(record_file_path, "w") as f:

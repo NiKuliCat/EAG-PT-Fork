@@ -7,7 +7,7 @@ import sys
 from _scripts.metal_studio_fit import read
 from _scripts.kitchen_render_comparison import save, sha256
 from _scripts.real_scene_transfer import dataset, SPLITS
-from _scripts.run_metal_studio import execute
+from _scripts.run_metal_studio import execute, frozen_transport
 
 
 def main():
@@ -20,13 +20,29 @@ def main():
     root, run, bundle = (x.resolve() for x in (args.root,args.run,args.bundle))
     if not args.stage2_decision.is_file():
         p.error("Recorded independent Stage 2 decision is required before real-scene experiments")
+    decision=read(args.stage2_decision)
+    candidate_lock=args.stage2_decision.parent.parent/"frozen/lock.json"
+    frozen=read(candidate_lock)
+    transport=args.stage2_decision.parent.parent/"transport-decision.json"
+    if (decision.get("spp")!=64 or "decision" not in decision or
+        sha256(candidate_lock)!=decision.get("lock_sha256") or
+        decision.get("frames")!=frozen.get("test") or sha256(transport)!=frozen.get("transport_sha256") or
+        "rgb_arm-rgb_lambert" not in decision.get("paired",{})):
+        raise ValueError("Expected registered, camera-matched Stage 2 RGB-only decision at score64/summary.json")
     split=SPLITS/(args.scene+".json")
     config=read(split)
     data=dataset(root,args.scene)
-    if sha256(data/"transforms.json")!=config["lights"][config["scene"]]["transforms_sha256"]:
+    point_digest=sha256(data/"points3d.ply")
+    if (sha256(data/"transforms.json")!=config["lights"][config["scene"]]["transforms_sha256"] or
+        point_digest!=read(SPLITS/"source-audit.json")[args.scene]["points_sha256"]):
         raise ValueError("Real dataset differs from preregistration")
     run.mkdir(parents=True,exist_ok=True)
-    common=dict(scene=args.scene, split=sha256(split), input_points=sha256(data/"points3d.ply"),
+    source_transport=read(transport)
+    frozen_transport(run,Path(source_transport["file"]))
+    if read(run/"transport-decision.json")!=source_transport:
+        raise ValueError("Real-scene native binary or selected GGX policy differs from the Stage 2 lock")
+    common=dict(scene=args.scene, split=sha256(split), input_points=point_digest,
+                transport_sha256=sha256(transport),selected_exact_ggx=source_transport["selected_exact_ggx"],
                 real_protocol=sha256(SPLITS/"protocol.json"),
                 stage2_decision=sha256(args.stage2_decision), dataset=str(data), matched_seed=0,
                 evaluation="archive-linear RGB, fixed gain one; no relit GT or material GT for FR",
@@ -69,6 +85,7 @@ def main():
             hashes={v:sha256(run/condition/v/"fit/model.ply") for v in variants}
             hashes["b0"]=sha256(b0path)
             lock=dict(inputs=sha256(config_path), models=hashes, condition=condition,
+                      transport_sha256=sha256(run/"transport-decision.json"),
                       B_calibration=sha256(bcal) if condition=="AB" else None)
             where=run/condition/"model-lock.json"
             if where.exists() and lock!=read(where):

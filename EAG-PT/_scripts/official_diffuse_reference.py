@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
@@ -89,7 +90,27 @@ def main():
         module_spec.loader.exec_module(module)
         # Only dataset selection is adapted. The archived main, optimizer, loss and native singlebounce are reused.
         EAGNvsDataset.LoadBlenderTransformsSingle = staticmethod(lambda **kwargs: ds)
-        module.main(config)
+        fit = module.LearnableEmissionAwareGaussians.optimizeAlbedosUsingSingleBounceIntoRadianceCache
+        lines, first_line = inspect.getsourcelines(fit)
+        step_line, = [first_line+i for i,line in enumerate(lines) if line.strip()=="optimizer.step()"]
+        trace = []
+        def observe(frame,event,arg):
+            if event=="line" and frame.f_lineno==step_line:
+                values=frame.f_locals
+                trace.append({"update":values["iter"]+1,"camera":values["random_train_camera"].name,
+                              "loss":float(values["loss"].detach())})
+            return observe
+        def select(frame,event,arg):
+            return observe if frame.f_code is fit.__code__ else None
+        old_trace = sys.gettrace()
+        try:
+            sys.settrace(select)
+            module.main(config)
+        finally:
+            sys.settrace(old_trace)
+        if len(trace)!=401 or set(r["camera"] for r in trace)-set(splits["train"]):
+            raise ValueError("Historical fit did not complete its expected train-only updates")
+        (args.output/"training-trace.json").write_text(json.dumps(trace,allow_nan=False))
     else:
         camera_list = cameras(names, args.eval)
         g = EmissionAwareGaussians.LoadPly(args.checkpoint)

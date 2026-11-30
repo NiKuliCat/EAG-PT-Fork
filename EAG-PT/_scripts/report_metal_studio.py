@@ -42,6 +42,11 @@ def main():
         budget[str(link.relative_to(run))]=resource
     trained=[key for key in ("ar","metal30","metal400","lambert","rgb_arm","rgb_lambert") if (run/key).exists()]
     training={}
+    for stage in ("stage0","official-fit"):
+        trace=run/stage/"training-trace.json"
+        updates=read(trace)
+        training[stage]={"updates":len(updates),"first_loss":updates[0]["loss"],"final_loss":updates[-1]["loss"],
+                         "unique_cameras":len(set(s["camera"] for s in updates)),"trace_sha256":sha256(trace)}
     for arm in trained:
         receipt=read(run/arm/"receipt.json")
         training[arm]={key:receipt[key] for key in ("source_sha256","output_sha256","learning_rate","gaussians",
@@ -56,8 +61,9 @@ def main():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig,axes=plt.subplots(1,3,figsize=(11,3.5),constrained_layout=True)
-    for ax,which,ylabel in zip(axes,(("ar","lambert"),("metal30","metal400"),("rgb_arm","rgb_lambert")),
+    fig,grid=plt.subplots(2,3,figsize=(11,6.3),constrained_layout=True)
+    axes=list(grid.flat)
+    for ax,which,ylabel in zip(axes[:3],(("ar","lambert"),("metal30","metal400"),("rgb_arm","rgb_lambert")),
                                ("AOV smooth L1","Class-balanced Metallic smooth L1","RGB PQ L1")):
         for arm in which:
             if arm not in trained:
@@ -72,6 +78,15 @@ def main():
         ax.set_xlabel("Optimizer update")
         ax.set_ylabel(ylabel)
         ax.legend(fontsize=8)
+    for ax,arm,label in zip(axes[3:5],("stage0","official-fit"),("Radiant reconstruction loss","Official diffuse loss")):
+        y=np.array([s["loss"] for s in read(run/arm/"training-trace.json")])
+        window=min(len(y),120 if arm=="stage0" else 12)
+        ax.plot(np.arange(1,len(y)+1),y,alpha=.2,lw=.6)
+        ax.plot(np.arange(window,len(y)+1),np.convolve(y,np.ones(window)/window,mode="valid"),lw=1)
+        ax.set_xlabel("Optimizer update")
+        ax.set_ylabel(label)
+        ax.set_yscale("log")
+    fig.delaxes(axes[5])
     fig.savefig(output/"metal-studio-loss.png",dpi=160)
     plt.close(fig)
     lines=["# Metal Studio 独立材质与改灯验证","",
