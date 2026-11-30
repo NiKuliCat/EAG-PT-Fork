@@ -136,6 +136,26 @@ def main():
                     rows.append(dict(frame=frame,state=state,spp=spp,seed=seed,reference_bounces=bounce,
                                      cycles_closure_mae=meta["closure_mae"],**scored))
     summaries = summary(rows)
+    # Additional reference-seed sensitivity check when the independent Cycles run is available.
+    repeat_folder=args.cycles.parent/"cycles-seed19"
+    repeats=[]
+    if repeat_folder.is_dir():
+        for frame in p["high_spp_frames"]:
+            name=p["frame_names"][str(frame)]
+            files=[f/f"f{frame}-s0-b7.npz" for f in (args.cycles,repeat_folder)]
+            refs=[]
+            for file,seed in zip(files,(0,19)):
+                meta=json.loads(file.with_suffix(".json").read_text())
+                if (meta["compact_sha256"]!=sha256(file) or meta["seed"]!=seed or
+                        meta["protocol_sha256"] not in protocol_hashes or meta["camera_sha256"]!=p["manifest_sha256"]):
+                    raise ValueError(f"Independent Cycles seed mismatch: {file}")
+                with np.load(file) as z:
+                    refs.append(z["combined"])
+            for seed in (0,19):
+                pred=[render(inp,args.renders/f"{m}-s0-n1024-seed{seed}",name,1024)["denoised"] for m in ("ar","arm")]
+                deltas=[float(np.abs(pred[1]-r).mean(dtype=np.float64)-np.abs(pred[0]-r).mean(dtype=np.float64)) for r in refs]
+                repeats.append(dict(frame=frame,a8_seed=seed,cycles_seeds=[0,19],arm_minus_ar=deltas,
+                                    reference_mae=float(np.abs(refs[0]-refs[1]).mean(dtype=np.float64))))
     high = [summaries[f"s0-n1024-seed{s}-b7"]["denoised"] for s in (0,19)]
     noise = max(abs(high[0][m]-high[1][m]) for m in ("ar","arm","delta"))
     ref_shift = max(abs(high[i]["delta"]-summaries[f"s0-n1024-seed{s}-b17"]["denoised"]["delta"])
@@ -145,6 +165,7 @@ def main():
     supported = positive>0 and min(v["delta"] for v in high)>max(noise,ref_shift)
     save(args.output,dict(protocol_sha256=sha256(args.protocol), archived_sha256=sha256(args.archive),
         archived={s:a["summary"] for s,a in archive.items()}, summary=summaries, frames=rows,
+        supplemental_cycles_repeat=repeats,
         diagnosis=dict(dev4_original_denoised_delta=positive, high2_original_denoised_delta=high_mean,
             same_estimator_seed_span=noise, reference_bounce_delta_span=ref_shift,
             single_factor_followup_required=bool(supported)),
