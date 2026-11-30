@@ -1,0 +1,45 @@
+{
+  "scenes": ["classroom", "conference", "lectureroom"],
+  "split_files": ["classroom.json", "conference.json", "lectureroom.json"],
+  "stage0": {
+    "source": "Each original capture's supplied colored point cloud",
+    "iterations": 30000,
+    "normal_supervision": 0.5,
+    "normal_consistency": 0.05,
+    "training_images": "A light, train only",
+    "development_images": "A light, dev split",
+    "point_cloud_caveat": "The source archives do not identify which camera observations contributed to their supplied reconstruction point clouds."
+  },
+  "models": {
+    "official_b0": "Pinned unmodified upstream diffuse optimizer and integrator, original light, 400 steps and 256 SPP",
+    "matched": "The rgb_only optimizer, learning rates, 16 SPP fixed cosine proposal and phase budgets in ../metal-studio-protocol.json",
+    "loss_support": "Finite RGB, alpha > 0.5 and published emissive mask <= 0.5",
+    "supervision": "RGB only for materials. No measured real-scene per-pixel material labels.",
+    "frozen": "All radiance, geometry, opacity and emission fields at the material checkpoint. Lighting edits are applied to separate copies."
+  },
+  "lectureroom": {
+    "single": "Training views under A",
+    "dual": "Alternate the same paired training camera sequence between A and B within each material phase. Total material steps equal the single-light training budget.",
+    "shared": "Within one model, all conditions share each Gaussian's material parameters.",
+    "A": "Original archived lighting",
+    "B": "Official scenario 301. Single-light models use the prescribed edit unchanged. Dual-light training estimates one scalar gain per surviving lamp row from registered emitter pixels on training views.",
+    "B_pixel_support": "The original Stage 0 model's projected indicator for an active lamp row exceeds 0.9, both original and B emitter masks exceed 0.5, both radiances are finite, and original RGB mean exceeds 0.0001. The gain is the median of B/A pixel ratios.",
+    "C": "Official scenario 302 with published unit gains. C radiance is reserved for scoring.",
+    "radiance_cache": "The single-bounce training approximation retains the original non-emitter radiance cache under B. Final path tracing uses the edited light sources.",
+    "exposure": "Retain archive-linear radiance and absolute image orientation. Exposure times are absent from the EXR headers inspected. No exposure fit on held-out images."
+  },
+  "evaluation": {
+    "spp": 64,
+    "high_spp": 1024,
+    "high_spp_views": "Two previously declared representative test views per scene",
+    "bounce_limit": 7,
+    "matched_nee": true,
+    "matched_mis": true,
+    "matched_rr": false,
+    "matched_shadow_tmin": 0.01,
+    "primary": "Per-scene linear RGB MAE under original light and, when measured references exist, independently specified relighting",
+    "additional": ["sRGB PSNR", "LPIPS", "HDR FLIP", "change in linear radiance relative to A"],
+    "uncertainty": "Paired per-camera bootstrap, seed 0, 2000 resamples. Tabulate 64 and 1024 SPP independently.",
+    "FR_relighting_GT": "Unavailable in both archives; original-light results only."
+  }
+}

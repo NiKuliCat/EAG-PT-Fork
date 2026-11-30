@@ -52,6 +52,33 @@ def execute(run, target, required, build):
     print(f"DONE {tag} ({time.perf_counter()-start:.1f}s)",flush=True)
 
 
+def frozen_transport(run, receipt):
+    if receipt is None:
+        receipt = Path(read(run/"transport-decision.json")["file"])
+    receipt = receipt.resolve()
+    decision = read(receipt)
+    exact = decision["selected_exact_ggx"]
+    if type(exact) is not bool:
+        raise ValueError("Kitchen freeze receipt must declare selected_exact_ggx")
+    native_dir = receipt.parent/"exact-tracer" if exact else receipt.parent.parent/"tracer-matched"
+    native, = native_dir.glob("eag_pt_tracer_optix*.so")
+    native_hash = sha256(native)
+    if exact and native_hash != decision["path_tracer_sha256"]:
+        raise ValueError("Selected GGX candidate binary differs from Kitchen confirmation")
+    os.environ["PYTHONPATH"] = os.pathsep.join([str(native_dir),os.environ.get("PYTHONPATH","")])
+    os.environ["EAG_PT_EXACT_GGX"] = str(int(exact))
+    # The default renderer uses the follow-up build with the same production BRDF and tested Lambert derivatives.
+    record = {"file":str(receipt),"sha256":sha256(receipt),"selected_exact_ggx":exact,
+              "registered_native_sha256":decision["path_tracer_sha256"],
+              "matched_native":str(native),"matched_native_sha256":native_hash}
+    marker = run/"transport-decision.json"
+    if marker.exists():
+        if read(marker)!=record:
+            raise ValueError("The selected transport changed since fit. Use a new run for this candidate.")
+    else:
+        save(marker,record)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("dataset","run","bundle"):
@@ -59,8 +86,8 @@ def main():
     p.add_argument("--phase",choices=("preflight","fit","lock","render64","render1024","all"),required=True)
     p.add_argument("--transport-receipt",type=Path,help="Kitchen HDR decision or results used to freeze the transport")
     args = p.parse_args()
-    if args.phase in ("lock","all") and not args.transport_receipt:
-        p.error("Model lock requires the recorded Kitchen transport decision")
+    if args.phase in ("fit","all") and not args.transport_receipt:
+        p.error("Stage 2 training requires the recorded Kitchen transport decision")
     root, run, bundle = (x.resolve() for x in (args.dataset,args.run,args.bundle))
     run.mkdir(parents=True,exist_ok=True)
     splits = release(root)
@@ -72,6 +99,8 @@ def main():
         raise ValueError(f"Existing run uses different inputs: {run}")
     if not ident.exists():
         save(ident,setup)
+    if args.phase != "preflight":
+        frozen_transport(run,args.transport_receipt)
     env_seed = os.environ.get("EAG_PT_PATH_SEED", "0")
     if env_seed != "0":
         raise ValueError("The release specifies paired native seed zero")
@@ -122,12 +151,6 @@ def main():
                     [sys.executable,"-m","_scripts.metal_studio_rgbfit","--dataset",root,"--legacy",run/"legacy",
                      "--checkpoint",s0path,"--output",out,"--variant",variant])
     if args.phase in ("lock","all"):
-        record = {"file":str(args.transport_receipt.resolve()),"sha256":sha256(args.transport_receipt)}
-        if (run/"transport-decision.json").exists():
-            if read(run/"transport-decision.json")!=record:
-                raise ValueError("Transport decision changed. Start a separate run for the new candidate.")
-        else:
-            save(run/"transport-decision.json",record)
         execute(run,run/"frozen",["lock.json"],lambda out:evalcmd+["--mode","lock","--output",out])
         execute(run,run/"test-material",["results.json"],lambda out:evalcmd+["--mode","material","--output",out])
     for spp in (64,1024):

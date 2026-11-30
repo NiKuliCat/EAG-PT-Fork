@@ -126,6 +126,7 @@ def lock(root, run, output):
             model_hashes[variant][light] = sha256(path)
     test = split["test"]
     save(output / "lock.json", {"source_hashes": hashes, "metal_promoted":promoted, "release":sha256(root/"aov-audit.json"),
+         "transport_sha256":sha256(run/"transport-decision.json"),
          "protocol":sha256(PROTOCOL), "commit": subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
          "models":model_hashes, "edits":edits, "train_mean_roughness":fits["ar"]["train_mean_roughness"],
          "test":test,"representatives":[test[i] for i in protocol["render"]["representative_test_indices"]]})
@@ -135,6 +136,8 @@ def locked(root, run):
     info = read(run/"frozen/lock.json")
     if info["protocol"] != sha256(PROTOCOL) or info["release"] != sha256(root/"aov-audit.json"):
         raise ValueError("Dataset or registered protocol changed after model lock")
+    if info["transport_sha256"] != sha256(run/"transport-decision.json"):
+        raise ValueError("Transport decision changed after model lock")
     return info
 
 
