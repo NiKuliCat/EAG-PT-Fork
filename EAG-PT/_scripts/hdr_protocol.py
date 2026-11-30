@@ -60,4 +60,3 @@ if __name__ == "__main__":
     if os.getenv("OIIO_DLL_DIR"):
         dll = os.add_dll_directory(os.environ["OIIO_DLL_DIR"])
     main()
-
