@@ -24,10 +24,10 @@ def prepare_legacy(root, output):
         (output / name).symlink_to((root / "L0" / name).resolve())
     emissive_dir = output / "Emissive-exr"
     emissive_dir.mkdir()
-    inp = Inputs()
+    inp, labels = Inputs(), Inputs()
     for name in split["train"] + split["dev"]:
         emission = inp.exr(root / "L0/Emit" / (name + ".exr"), "emitter")
-        binary = np.ascontiguousarray((emission > 1e-6).astype(np.float32))
+        binary = np.ascontiguousarray((emission > 1e-6).astype(np.float32)[...,None])
         path = str(emissive_dir / (name + ".exr"))
         out = oiio.ImageOutput.create(path)
         if not out.open(path, oiio.ImageSpec(binary.shape[1], binary.shape[0], 1, oiio.FLOAT)):
@@ -36,8 +36,14 @@ def prepare_legacy(root, output):
             if not out.write_image(binary):
                 raise ValueError(f"Cannot write {path}")
         finally:
-            out.close()
-    save(output / "receipt.json", {"release_sha256": sha256(root / "aov-audit.json"), "emission_inputs": inp.hashes})
+            if not out.close():
+                raise ValueError(f"Cannot finish {path}")
+        restored = labels.exr(Path(path),"scalar")
+        if not np.array_equal(restored,binary[...,0]):
+            raise ValueError(f"Binary emissive mask write/read mismatch in {name}")
+    save(output / "receipt.json", {"release_sha256": sha256(root / "aov-audit.json"),
+         "adapter_version":"verified-hwc-1","verified_masks":len(labels.hashes),
+         "emission_inputs":inp.hashes,"emission_mask_sha256":labels.hashes})
 
 
 def edit_light(model, source, target):

@@ -111,6 +111,9 @@ def main():
     s0ply = "iter30000-plys/optimized-2d-gaussians.ply"
     if args.phase in ("preflight","fit","all"):
         execute(run,run/"legacy",["receipt.json"],lambda out:evalcmd+["--mode","legacy","--output",out])
+        legacy_receipt=read(run/"legacy/receipt.json")
+        if legacy_receipt.get("adapter_version")!="verified-hwc-1" or legacy_receipt["verified_masks"]!=350:
+            raise ValueError("Legacy input adapter requires 350 exactly verified binary emitter masks")
         def stage0(out, data, split, iteration):
             return [sys.executable,"0-radiant-scene-reconstruction.py","--NVS_DATASET_PATH",data,
                     "--NVS_CAMERA_SPLIT",split,"--NVS_EVAL_SPLIT","dev",

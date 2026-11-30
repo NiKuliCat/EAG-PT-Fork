@@ -3441,6 +3441,12 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             time_backward_start = time.perf_counter()
 
             optimizer.zero_grad()
+            if training_trace is not None:
+                value = float(loss.detach())
+                if not math.isfinite(value):
+                    raise ValueError(f"Nonfinite Stage0 loss at update {iter+1} camera {random_train_camera.name}: "
+                                     f"L1={float(loss_l1)}, DSSIM={float(loss_dssim)}, "
+                                     f"emissive={float(loss_emissives)}, alpha={float(loss_alpha_channel_supervision)}")
             loss.backward(retain_graph=True)
 
             # print()
@@ -3478,7 +3484,7 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
             time_backward_end = time.perf_counter()
             if training_trace is not None:
                 training_trace.append({"update": iter + 1, "camera": random_train_camera.name,
-                                       "loss": float(loss.detach())})
+                                       "loss": value})
             record_backward_durations.append(time_backward_end - time_backward_start)
 
             # [save results]
