@@ -37,7 +37,15 @@ def fit(args):
 
     setup_torch_and_random()
     manifest_path = args.dataset / "transforms.json"
-    names = select_train_frames(json.loads(manifest_path.read_text()), args.views, args.seed)
+    split_path = getattr(args, "camera_split", None)
+    if split_path:
+        from libraries.camera_splits import load_camera_split
+        train, _ = load_camera_split(split_path, manifest_path, "dev")
+        if not 1 <= args.views <= len(train):
+            raise ValueError("Requested calibration subset exceeds the explicit training pool")
+        names = sorted(random.Random(args.seed).sample(train,args.views))
+    else:
+        names = select_train_frames(json.loads(manifest_path.read_text()), args.views, args.seed)
     config = SimpleNamespace(PBR_ENABLED=True, DATASET_IS_SYNTHETIC=True,
                              NVS_DATASET_PATH=args.dataset, DOWN_SAMPLE_SCALE_WHEN_LOADING_DATA=1.0)
     torch.cuda.reset_peak_memory_stats()
@@ -96,7 +104,8 @@ def fit(args):
         "seed": args.seed,
         "spp": args.spp,
         "train_frames": names,
-        "train_split_rule": "manifest index % 8 != 0",
+        "train_split_rule": "explicit train identities" if split_path else "manifest index % 8 != 0",
+        "camera_split_sha256": file_hash(Path(split_path)) if split_path else None,
         "initial_sha256": file_hash(args.initial),
         "transforms_sha256": file_hash(manifest_path),
         "input_sha256": input_hashes,
@@ -119,6 +128,7 @@ def main():
     parser.add_argument("--spp", type=int, default=64)
     parser.add_argument("--views", type=int, default=12)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--camera-split", type=Path)
     args = parser.parse_args()
     if args.spp <= 0 or args.output.exists():
         parser.error("Use positive --spp and a new output JSON path.")

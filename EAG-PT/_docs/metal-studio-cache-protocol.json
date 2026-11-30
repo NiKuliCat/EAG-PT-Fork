@@ -1,0 +1,7 @@
+{
+  "scope": "Independent L0 single-bounce cache ablation. Exclude from checkpoint selection, all 30-step gates, A8 multi-bounce renders, and RGB-only comparisons.",
+  "checkpoint": "frozen 400-step supervised ARM when the training screen promoted it, otherwise frozen AR. This choice uses only the training decision.",
+  "fit": {"views": 12, "seed": 0, "sampling": "random.Random(seed).sample on explicit train stems, sorted after selection", "spp": 64, "objective": "nonnegative per-channel weighted-median L1 fit to the reflected component; preserve camera emission and every PLY field"},
+  "test": {"views": 50, "spp": 64, "light": "L0", "proposal": "fixed cosine, one shared native single-bounce draw per frame for off/on; calibrate the already rendered reflected term", "mask": "finite positive GT depth, finite GT RGB, max absolute RGB emission <= 1e-6", "metrics": ["linear HDR RGB MAE", "PQ RGB L1"], "aggregation": "pooled supported channels and per-view paired bootstrap 95% interval, 2000 draws, seed 0"},
+  "reference": "Disclose independent native Cycles rerenders versus light-group composites on the two registered development views and full-release L0 linear identity residual. These are reference consistency measurements."
+}

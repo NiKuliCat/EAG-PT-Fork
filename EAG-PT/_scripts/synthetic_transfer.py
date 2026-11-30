@@ -133,9 +133,15 @@ def render(args,split):
     from _scripts.real_scene_transfer import camera_set
     from libraries.classes import EmissionAwareGaussians
     from libraries.configs import TracerConfig
+    from libraries.utilities import UTILITIES_IO
     names=split["splits"]["test"] if args.spp==64 else split["representatives"]
     data=legacy(args.scene)
     cameras=camera_set(data,names)
+    gt_folder,gt_layer=gt(args.scene,args.light)
+    for name,cam in cameras.items():
+        registered=split["published_to_release"][args.light][name]
+        cam.gt_image_radiance_rgb_linear_premultiplied=UTILITIES_IO.ReadExrImage(
+            gt_folder/gt_layer/(registered+".exr"))[:3].cpu()
     cfg=TracerConfig(argparse.ArgumentParser())
     cfg.NVS_DATASET_PATH=data
     cfg.PBR_ENABLED,cfg.PBR_USE_LEGACY_DATASET=True,True

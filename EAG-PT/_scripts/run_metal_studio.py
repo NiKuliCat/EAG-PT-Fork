@@ -83,7 +83,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("dataset","run","bundle"):
         p.add_argument("--"+arg,type=Path,required=True)
-    p.add_argument("--phase",choices=("preflight","fit","lock","render64","render1024","all"),required=True)
+    p.add_argument("--phase",choices=("preflight","fit","lock","render64","render1024","cache","all"),required=True)
     p.add_argument("--transport-receipt",type=Path,help="Kitchen HDR decision or results used to freeze the transport")
     args = p.parse_args()
     if args.phase in ("fit","all") and not args.transport_receipt:
@@ -176,6 +176,9 @@ def main():
                             "--variant",variant,"--light",light,"--spp",spp,"--output",out])
         execute(run,run/f"score{spp}",["summary.json"],lambda out:[sys.executable,"-m","_scripts.metal_studio_score",
                 "--run",run,"--dataset",root,"--spp",spp,"--output",out])
+    if args.phase in ("cache","all"):
+        execute(run,run/"l0-cache",["summary.json","fit.json","frames.json"],lambda out:
+                [sys.executable,"-m","_scripts.metal_studio_cache","--run",run,"--dataset",root,"--output",out])
 
 
 if __name__ == "__main__":

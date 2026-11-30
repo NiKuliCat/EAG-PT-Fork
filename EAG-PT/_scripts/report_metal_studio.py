@@ -19,13 +19,14 @@ def main():
     scores={str(s):read(run/f"score{s}/summary.json") for s in (64,1024)}
     lock=read(run/"frozen/lock.json")
     material=read(run/"test-material/results.json")
+    cache=read(run/"l0-cache/summary.json")
     material_pairs=read(run/"test-material/material-paired.json")
     for pair in material_pairs.values():
         for estimate in pair.values():
             if estimate is not None:
                 estimate["worst"]={frame:estimate["per_frame"][frame] for frame in estimate["worst"]}
                 del estimate["per_frame"]
-    for result in [*scores.values(), material]:
+    for result in [*scores.values(), material, cache]:
         h=result.get("lock",result.get("lock_sha256"))
         if h!=sha256(run/"frozen/lock.json"):
             raise ValueError("Score tables are for a different model lock")
@@ -62,7 +63,7 @@ def main():
         training[arm]["camera_sequence"]=receipt["sequence"]
     save(output/"metal-studio-results.json",{"linux_run":str(run),"identity":read(run/"identity.json"),
          "transport":read(run/"transport-decision.json"),"lock":lock,"training":training,"compute":budget,
-         "material":material,"paired_material":material_pairs,"decision":decision,"paired":per_pair,
+         "material":material,"paired_material":material_pairs,"l0_single_bounce_cache":cache,"decision":decision,"paired":per_pair,
          "scores":{s:t["models"] for s,t in scores.items()},
          "full_summary_sha256":{s:sha256(run/f"score{s}/summary.json") for s in scores}})
     import matplotlib
@@ -141,6 +142,21 @@ def main():
                 d=v["denoised"]
                 vals=[d["mae"],d["metal_mae"],d.get("light_delta_mae"),v["noisy"]["psnr"],d["psnr"],d["lpips"],d["hdr_flip"]]
                 lines.append("| "+" | ".join([spp,arm,light]+[number(x) for x in vals])+" |")
+    lines+=["","## 原光单反弹入射缓存","",f"在冻结的 {cache['checkpoint']} 上使用 12 个原光训练相机估计 RGB 系数 "+
+            "、".join(number(v,4) for v in cache["gain"])+"。同一份 64 SPP 单反弹缓冲在 50 个留出角分别应用开关。",
+            "","| 指标 | 关闭 | 开启 | 开启减关闭 | 配对 95% 区间 |","|---|---:|---:|---:|---|"]
+    for key,label in (("linear","线性 RGB MAE"),("pq","PQ L1")):
+        value=cache["metrics"][key]
+        lines.append(f"| {label} | {number(value['off'])} | {number(value['on'])} | {number(value['delta'])} | "+
+                     " 至 ".join(number(x) for x in value["on_minus_off_ci95"])+" |")
+    reference=cache["cycles_reference"]
+    lines+=["","## 光照参考一致性","",f"全量参考的线性组合 L0 − 0.25 L1 − 0.5 L2 的最大绝对值为 "
+            f"{reference['max_abs_L0_minus_0.25L1_minus_0.5L2']:.6g}。下表比较开发角上独立 Cycles 重渲与分光重建。",
+            "","| 注册开发帧 | 灯位 | 线性 MAE | 最大通道均值相对偏差 |","|---|---|---:|---:|"]
+    for frame,lights in reference["independent_native_rerender_vs_light_group"].items():
+        for light,val in lights.items():
+            lines.append(f"| {frame} | {light} | {number(val['linear_mae'],6)} | "+
+                         f"{100*val['max_channel_mean_fraction']:.3f}% |")
     lines+=["","## 计算与复核","",f"冻结版本 {lock['commit']}。完整 PLY、EXR、逐步相机与损失、分相机指标位于 Linux 的 `{run}`。"
             "模型指纹、采纳门槛、按视角配对的 95% bootstrap 区间、最差视角和逐任务耗时见配套 JSON。"
             "资源表的进程显存是每两秒采样得到的峰值。",
