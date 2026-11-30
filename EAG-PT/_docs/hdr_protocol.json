@@ -1,0 +1,62 @@
+{
+  "training_only": true,
+  "manifest_sha256": "a1ab15f532f830a6a2bf0cb1a27d23038735c3c036d1a4a94137f20bf93f5c7f",
+  "frames": {
+    "metal": 261,
+    "glossy": 282,
+    "diffuse": 341,
+    "source": 389
+  },
+  "features": {
+    "261": {
+      "metal": 0.09390946502057614,
+      "glossy": 0.05563786008230453,
+      "diffuse": 0.0751440329218107,
+      "source": 0.09300411522633745
+    },
+    "282": {
+      "metal": 0.4642798353909465,
+      "glossy": 0.08625514403292181,
+      "diffuse": 0.20205761316872428,
+      "source": 0.0
+    },
+    "341": {
+      "metal": 0.0,
+      "glossy": 0.0,
+      "diffuse": 0.9956378600823045,
+      "source": 0.0
+    },
+    "389": {
+      "metal": 0.0,
+      "glossy": 0.005432098765432099,
+      "diffuse": 0.7334979423868313,
+      "source": 0.1359670781893004
+    }
+  },
+  "high_spp_frames": [
+    261,
+    282
+  ],
+  "frame_names": {
+    "261": "0261-0045",
+    "282": "0282-0045",
+    "341": "0341-0045",
+    "389": "0389-0045"
+  },
+  "selection": "GT-only stride-4 sample, nearest 85th percentile among positive training cameras for each successive stratum, smaller id breaks ties; test ids divisible by 8 excluded",
+  "low_spp": 64,
+  "high_spp": 1024,
+  "seeds": [
+    0,
+    19
+  ],
+  "physical_bounces": 7,
+  "cycles_seed": 0,
+  "cycles_samples": 1024,
+  "original_cycles_bounces": 17,
+  "emitter_threshold": 0.1,
+  "shadow_tmin": 0.01,
+  "nee": true,
+  "mis": true,
+  "rr": false
+}
