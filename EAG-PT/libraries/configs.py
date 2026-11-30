@@ -49,6 +49,8 @@ class TracerConfig(BaseConfig):
         self.NVS_DATASET_PATH: pathlib.Path = pathlib.Path(
             f"./ENTER_YOUR_NVS_DATASET_PATH"
         )
+        self.NVS_CAMERA_SPLIT: str = ""
+        self.NVS_EVAL_SPLIT: str = "test"
 
         # [real datasets / scenes]
 

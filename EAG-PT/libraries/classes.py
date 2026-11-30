@@ -13,6 +13,7 @@ import open3d as o3d
 import torch.nn.functional as F
 
 from libraries.configs import TracerConfig
+from libraries.camera_splits import load_camera_split
 from libraries.pbr_roughness import build_roughness_neighbor_edges, roughness_neighbor_loss
 from libraries.utilities import (
     ExLog,
@@ -1025,6 +1026,21 @@ class EAGNvsDataset:
         tracer_config: TracerConfig,
         transforms_json_path: pathlib.Path,
     ) -> EAGNvsDataset:
+        if getattr(tracer_config, "NVS_CAMERA_SPLIT", ""):
+            train, evaluation = load_camera_split(
+                tracer_config.NVS_CAMERA_SPLIT, transforms_json_path, tracer_config.NVS_EVAL_SPLIT
+            )
+            cameras = EAGNvsDataset.LoadBlenderTransformsJson(
+                tracer_config, transforms_json_path, frame_names=train + evaluation
+            )
+            by_name = {camera.name: camera for camera in cameras}
+            absent = set(train + evaluation) - set(by_name)
+            if absent:
+                raise ValueError(f"Camera loader excluded named frames: {sorted(absent)[:5]}")
+            return EAGNvsDataset(
+                train_set_cameras=[by_name[name] for name in train],
+                test_set_cameras=[by_name[name] for name in evaluation],
+            )
         all_cameras: list[EAGCamera] = EAGNvsDataset.LoadBlenderTransformsJson(
             tracer_config, transforms_json_path
         )

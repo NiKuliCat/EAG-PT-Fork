@@ -1,0 +1,16 @@
+{
+  "version": "metal-studio-v1",
+  "seed": 0,
+  "data_gate": "aov-audit.json status=passed and release=full, exact 320/30/50 disjoint camera stems and train-only RGBD point cloud",
+  "stage0": {"steps": 30000, "normal_supervision": 0.5, "normal_consistency": 0.05, "source": "L0 train RGB, normals, depth, emitter mask and train-only point cloud. Stage0 and official training previews use dev."},
+  "ar": {"steps": 400, "lr": 0.03, "loss": "L0 smooth L1 BaseColor + 0.5 smooth L1 Roughness on explicit Valid, finite positive depth < 1e8 and non-emissive pixels", "optimizer": "Adam on activated parameters, project [0,1]; initial albedo and roughness from Stage0.", "metallic": "freeze Stage0 near-zero values"},
+  "metal": {"screen_steps": 30, "steps": 400, "lr": 0.05, "initial": 0.05, "loss": "mean of available positive and negative class smooth L1 means for continuous Metallic; positive > 0.5", "promotion": "full train pooled balanced MAE decreases strictly relative to the rendered 0.05 initialization; negative MAE increase <= 0.05. Restart 400 from same AR with new Adam."},
+  "schedule": "L0 train only. Median of strictly positive train metal fractions separates low and high. Shuffle each available zero/low/high bucket with Random(0), round robin through nonempty buckets, reshuffle on each epoch. Use identical 30-step prefix for 400. All models use the first 400 for AR/Metal budgets.",
+  "lambert_supervised": "same Stage0 and explicit AOV support and same 800 full-view optimization budget as AR400 + M400; train only BaseColor for 400+400 using same two 400-camera sequences and fresh Adam for phase 2. The fitted R/M of ARM are the common importance proposal for this arm. The two Lambert arms both evaluate exact basecolor/pi.",
+  "constant_roughness": "pooled mean of valid continuous training-pixel Roughness; broadcast to all Gaussians while preserving AR BaseColor and frozen near-zero Metallic",
+  "b0": {"source_commit": "84aba2bf1e3356b943a4e051b397d2d9ea949cfd", "training": "original diffuse cache implementation, 400 steps at 256 SPP, compare with matched AOV-aided fits and report input differences", "render": "original native shader, 1024 SPP, 7 bounces at fixed representative cameras; additional 64 SPP test50 and 1024 SPP test50 original budget"},
+  "render": {"lights": ["L0","L1","L2"], "spp": 64, "representative_spp": 1024, "representative_test_indices": [12,37], "bounces": 7, "tmin": 0.01, "nee": true, "mis": true, "rr": false, "shadow_exclude_source_target": true, "light_samples": 1, "emission_threshold": 0.1, "seed": 0, "window_clip": false, "cache_calibration": false, "lambert": "retain Disney mixture to evaluate paired A8 BRDF control with identical ARM attributes on the shader-only arm"},
+  "adoption": {"material": "pooled test50 gate as for train, plus recall > 0", "render": "mean denoised PSNR of ARM minus AR >= -0.2 dB in each light"},
+  "mechanism": {"primary": "mean-view denoised L2 linear RGB MAE below independently supervision/budget-matched Lambert", "validation": "pooled valid GT-metal L2 denoised linear RGB MAE also below matched Lambert; show all pairwise differences, confidence intervals and original-light HDR/perceptual costs"},
+  "uncertainty": {"bootstrap": "camera resampling, paired, 2000 replicates, 95% intervals", "seed": 0}
+}
