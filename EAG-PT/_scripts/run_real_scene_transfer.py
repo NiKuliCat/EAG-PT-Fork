@@ -27,6 +27,7 @@ def main():
         raise ValueError("Real dataset differs from preregistration")
     run.mkdir(parents=True,exist_ok=True)
     common=dict(scene=args.scene, split=sha256(split), input_points=sha256(data/"points3d.ply"),
+                real_protocol=sha256(SPLITS/"protocol.json"),
                 stage2_decision=sha256(args.stage2_decision), dataset=str(data), matched_seed=0,
                 evaluation="archive-linear RGB, fixed gain one; no relit GT or material GT for FR",
                 B="official scene 301",C="official scene 302, published unit intensity; zero C training images")

@@ -7,7 +7,7 @@
     },
     "points_sha256": "7d31a7d92eb7082a479590017c72f2e7d92f0f23daaccfaa3c533afcc394ef8b",
     "archive_sha256": "d42179f5bdca2d3b9ca2d08583ee60984ee87d2101282cf7b311a729f3e75223",
-    "split_sha256": "d9137d912252551d0bf9f34e0f2a6d218a2139399660971eaef2aa33e019144c",
+    "split_sha256_lf": "3034ea1f0a5b5e984849bc9bc239c35fc223a6be3df5a2950be654cd24beb77c",
     "native_material_gt": false,
     "relight": false,
     "exposure": "native linear units, no per-image/condition normalization; absent exposure metadata remains unknown",
@@ -42,7 +42,9 @@
           }
         },
         "normal_mae_mean": null,
-        "aligned_best_count": 0
+        "aligned_best_count": 0,
+        "photo_zero_best_count": 0,
+        "photo_edges": []
       }
     }
   },
@@ -54,7 +56,7 @@
     },
     "points_sha256": "de62784dd890477d8a98bbe73bdcd8fe956a8b249251fc6a832993432cac1043",
     "archive_sha256": "d42179f5bdca2d3b9ca2d08583ee60984ee87d2101282cf7b311a729f3e75223",
-    "split_sha256": "5be285e4d9c707ebc5306bfb101d7192349120f2ea7bccc2c152a87a186dd4d7",
+    "split_sha256_lf": "ee27dd8714fc873031c687272cdd1b813d3028257381464e82dc42c93476bf22",
     "native_material_gt": false,
     "relight": false,
     "exposure": "native linear units, no per-image/condition normalization; absent exposure metadata remains unknown",
@@ -89,7 +91,9 @@
           }
         },
         "normal_mae_mean": null,
-        "aligned_best_count": 0
+        "aligned_best_count": 0,
+        "photo_zero_best_count": 0,
+        "photo_edges": []
       }
     }
   },
@@ -101,7 +105,7 @@
     },
     "points_sha256": "31222d86da7a869788a1a8830de5794e0ce3f5c8c535b6de25db29c2a1ddd441",
     "archive_sha256": "66a96d30e8f6587a80dffe30c130c3b6b55e5c60d9f37bf6ee948f06d6e86f0f",
-    "split_sha256": "c665158b01ebb93a5321a04ba7634d8118efd33c061357db0e8c445643df3f96",
+    "split_sha256_lf": "aec55371e0ad90e5fbec38ef7767dd1dfb9b1803c6958ea4e4019a03172b621d",
     "native_material_gt": false,
     "relight": true,
     "exposure": "native linear units, no per-image/condition normalization; absent exposure metadata remains unknown",
@@ -136,7 +140,9 @@
           }
         },
         "normal_mae_mean": null,
-        "aligned_best_count": 0
+        "aligned_best_count": 0,
+        "photo_zero_best_count": 0,
+        "photo_edges": []
       },
       "B": {
         "camera_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba",
@@ -167,7 +173,130 @@
           }
         },
         "normal_mae_mean": 0.0,
-        "aligned_best_count": 12
+        "aligned_best_count": 12,
+        "photo_zero_best_count": 12,
+        "photo_edges": [
+          {
+            "frame": "frame0004",
+            "edges": 28090,
+            "zero_cosine": 0.8628368469344315,
+            "best_cosine": 0.8628368469344315,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0012",
+            "edges": 28090,
+            "zero_cosine": 0.8525527055861889,
+            "best_cosine": 0.8525527055861889,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0020",
+            "edges": 28090,
+            "zero_cosine": 0.8858325432767664,
+            "best_cosine": 0.8858325432767664,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0028",
+            "edges": 28090,
+            "zero_cosine": 0.9688630440492539,
+            "best_cosine": 0.9688630440492539,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0036",
+            "edges": 28090,
+            "zero_cosine": 0.807205666896652,
+            "best_cosine": 0.807205666896652,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0044",
+            "edges": 28090,
+            "zero_cosine": 0.9468367175142433,
+            "best_cosine": 0.9468367175142433,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0052",
+            "edges": 28090,
+            "zero_cosine": 0.7377956480516801,
+            "best_cosine": 0.7377956480516801,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0060",
+            "edges": 28090,
+            "zero_cosine": 0.9456551454781765,
+            "best_cosine": 0.9456551454781765,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0068",
+            "edges": 28090,
+            "zero_cosine": 0.8345171033681197,
+            "best_cosine": 0.8345171033681197,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0077",
+            "edges": 28090,
+            "zero_cosine": 0.8391306779376909,
+            "best_cosine": 0.8391306779376909,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0085",
+            "edges": 28090,
+            "zero_cosine": 0.7763767046343604,
+            "best_cosine": 0.7763767046343604,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          },
+          {
+            "frame": "frame0093",
+            "edges": 28090,
+            "zero_cosine": 0.9382938393811203,
+            "best_cosine": 0.9382938393811203,
+            "best_shift_yx": [
+              0,
+              0
+            ]
+          }
+        ]
       },
       "C": {
         "camera_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba",
@@ -186,7 +315,9 @@
           }
         },
         "normal_mae_mean": 0.0,
-        "aligned_best_count": 12
+        "aligned_best_count": 12,
+        "photo_zero_best_count": 0,
+        "photo_edges": []
       }
     }
   }
