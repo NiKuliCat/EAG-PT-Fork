@@ -27,10 +27,24 @@ def execute(run, target, required, build):
     save(attempt / "launch.json", {"command":cmd, "commit":subprocess.check_output(
         ["git","rev-parse","HEAD"],text=True).strip(), "protocol":sha256(PROTOCOL)})
     print(f"START {tag} {attempt}",flush=True)
+    memory_mib = []
     with (attempt/"console.log").open("w") as log:
-        result = subprocess.run(cmd,stdout=log,stderr=subprocess.STDOUT)
-    save(attempt/"exit.json", {"code":result.returncode,"seconds":time.perf_counter()-start})
-    if result.returncode or not all((output / p).is_file() for p in required):
+        process = subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
+        while process.poll() is None:
+            sample = subprocess.run(["nvidia-smi","--query-compute-apps=pid,used_gpu_memory",
+                                     "--format=csv,noheader,nounits"],capture_output=True,text=True)
+            for row in sample.stdout.splitlines():
+                parts = [p.strip() for p in row.split(",")]
+                if len(parts)==2 and parts[0]==str(process.pid) and parts[1].isdigit():
+                    memory_mib.append(int(parts[1]))
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+    save(attempt/"exit.json", {"code":process.returncode,"seconds":time.perf_counter()-start,
+         "peak_process_gpu_memory_mib_sampled":max(memory_mib) if memory_mib else None,
+         "gpu_memory_samples":len(memory_mib)})
+    if process.returncode or not all((output / p).is_file() for p in required):
         raise RuntimeError(f"{tag} failed; preserved attempt {attempt}")
     target.parent.mkdir(parents=True,exist_ok=True)
     target.symlink_to(output.relative_to(target.parent) if output.is_relative_to(target.parent)
@@ -42,14 +56,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("dataset","run","bundle"):
         p.add_argument("--"+arg,type=Path,required=True)
-    p.add_argument("--phase",choices=("fit","lock","render64","render1024","all"),required=True)
+    p.add_argument("--phase",choices=("preflight","fit","lock","render64","render1024","all"),required=True)
     p.add_argument("--transport-receipt",type=Path,help="Kitchen HDR decision or results used to freeze the transport")
     args = p.parse_args()
     if args.phase in ("lock","all") and not args.transport_receipt:
         p.error("Model lock requires the recorded Kitchen transport decision")
     root, run, bundle = (x.resolve() for x in (args.dataset,args.run,args.bundle))
     run.mkdir(parents=True,exist_ok=True)
-    release(root)
+    splits = release(root)
     protocol = read(PROTOCOL)
     setup = {"release_sha256":sha256(root/"aov-audit.json"),"protocol_sha256":sha256(PROTOCOL),
              "dataset":str(root),"bundle":str(bundle),"bundle_commit":(bundle/"source-commit.txt").read_text().strip()}
@@ -66,15 +80,32 @@ def main():
     official = [sys.executable,"_scripts/official_diffuse_reference.py","--bundle",bundle,
                 "--dataset",run/"legacy","--split",root/"cameras-and-lights.json","--synthetic"]
     s0ply = "iter30000-plys/optimized-2d-gaussians.ply"
-    if args.phase in ("fit","all"):
+    if args.phase in ("preflight","fit","all"):
         execute(run,run/"legacy",["receipt.json"],lambda out:evalcmd+["--mode","legacy","--output",out])
-        def s0(out):
-            return [sys.executable,"0-radiant-scene-reconstruction.py","--NVS_DATASET_PATH",run/"legacy",
-                    "--NVS_CAMERA_SPLIT",root/"cameras-and-lights.json","--NVS_EVAL_SPLIT","dev",
-                    "--DATASET_IS_SYNTHETIC","true","--ITERATION",30000,
+        def stage0(out, data, split, iteration):
+            return [sys.executable,"0-radiant-scene-reconstruction.py","--NVS_DATASET_PATH",data,
+                    "--NVS_CAMERA_SPLIT",split,"--NVS_EVAL_SPLIT","dev",
+                    "--DATASET_IS_SYNTHETIC","true","--ITERATION",iteration,"--SAVE_ITER0_RENDERS","false",
                     "--LOSS_NORMAL_SUPERVISION",.5,"--LOSS_NORMAL_CONSISTENCY",.05,
                     "--OUTPUT_FOLDER_SUFFIX",os.path.relpath(out,Path("_output").resolve())]
-        execute(run,run/"stage0",[s0ply,"main-duration.py"],s0)
+        def preflight(out):
+            small = {k:names[:4 if k=="train" else 1] for k,names in splits.items()}
+            subset = {name for group in small.values() for name in group}
+            data = out.parent/"data"
+            data.mkdir()
+            for child in (run/"legacy").iterdir():
+                if child.is_dir() or child.name=="points3d.ply":
+                    (data/child.name).symlink_to(child.resolve(),target_is_directory=child.is_dir())
+            manifest = read(root/"L0/transforms.json")
+            manifest["frames"] = [f for f in manifest["frames"] if f["file_name"] in subset]
+            save(data/"transforms.json",manifest)
+            save(data/"split.json",{"splits":small})
+            # The archived reconstruction loops inclusively. ITERATION=0 executes one real Adam update.
+            return stage0(out,data,data/"split.json",0)
+        execute(run,run/"preflight",["iter0-plys/optimized-2d-gaussians.ply","main-duration.py"],preflight)
+    if args.phase in ("fit","all"):
+        execute(run,run/"stage0",[s0ply,"main-duration.py"],lambda out:
+                stage0(out,run/"legacy",root/"cameras-and-lights.json",30000))
         s0path = run/"stage0"/s0ply
         for mode in ("ar","metal30","metal400","lambert"):
             checkpoint = s0path if mode in ("ar","lambert") else run/"ar/model.ply"

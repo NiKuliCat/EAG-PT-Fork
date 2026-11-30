@@ -1,0 +1,20 @@
+{
+  "baseline": "Final ARM PLY SHA-256 1d84d0b9528083b5a1548459b662f6433c8a5e5aa1561355ecf4caaf96403deb",
+  "single_factor": "One normalized GGX normal-distribution function for A8 BRDF evaluation, sampling and PDF. Evaluate squared sine using cross(N,H), retain the sampled tangent component, and remove the historical NDF denominator floor. Existing roughness clamp, Smith, Schlick, all material and emitter parameters, NEE/MIS, RNG seeds, 7 bounces and denoiser are fixed.",
+  "eligibility": "Run the changed integrator on development images if all-four 64 SPP S0 denoised ARM-minus-AR MAE is positive and both two-camera 1024 SPP seed deltas exceed the observed seed span and reference-bounce delta span.",
+  "development": {
+    "frames": [261, 282, 341, 389],
+    "lights": [0, 100],
+    "spp": 64,
+    "seed": 0,
+    "cycles_reference": "1024 SPP, fixed seed 0, 7 bounces",
+    "promote_to_confirmation": "Recover at least half of the positive S0 denoised HDR MAE increase relative to AR. Each light's mean clipped-sRGB denoised PSNR must stay within 0.2 dB of frozen ARM or improve."
+  },
+  "confirmation_if_eligible": {
+    "camera": "New camera at the halfway translation and shortest-arc quaternion interpolation between source cameras 264 and 265. Intrinsics and frame 45 scene are unchanged. This interpolated camera is absent from all prior splits.",
+    "lights": [0, 100],
+    "spp": 1024,
+    "seed": 19,
+    "decision": "Require directional improvement of S0 denoised linear MAE and a per-light PSNR drop at most 0.2 dB against frozen ARM. If failed, preserve frozen ARM."
+  }
+}

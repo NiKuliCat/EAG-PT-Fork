@@ -118,7 +118,8 @@ def main():
                 per_frame[cam.name] = duration
     receipt = {"source_commit": COMMIT, "native_sha256": digest(Path(native.__file__)),
                "checkpoint_sha256": digest(args.checkpoint), "split_sha256": digest(args.split), "frames": names,
-               "mode": args.mode, "training_steps": 400 if args.mode == "fit" else None,
+               "mode": args.mode, "official_iteration_setting": 400 if args.mode == "fit" else None,
+               "training_steps": 401 if args.mode == "fit" else None,
                "spp": 256 if args.mode == "fit" else args.spp, "device": torch.cuda.get_device_name(),
                "elapsed_seconds": time.perf_counter() - start, "seconds_per_frame": per_frame,
                "peak_torch_allocated_bytes": torch.cuda.max_memory_allocated()}

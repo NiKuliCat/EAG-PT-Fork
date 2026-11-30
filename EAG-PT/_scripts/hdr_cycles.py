@@ -23,6 +23,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--cpu", action="store_true", help="Use CPU for GPUs lacking matching Cycles kernels")
+    parser.add_argument("--bounce-select", type=int, choices=(7,17), help="Render one independent reference group")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     args.output.mkdir(parents=True, exist_ok=True)
     protocol = json.loads(args.protocol.read_text(encoding="utf-8"))
@@ -72,6 +73,8 @@ def main():
     layer.use_pass_emit = layer.use_pass_environment = layer.use_pass_material_index = True
     source_sha = sha256(Path(bpy.data.filepath))
     for bounces, frames in [(7,protocol["frames"].values()),(17,protocol["high_spp_frames"])]:
+        if args.bounce_select is not None and args.bounce_select != bounces:
+            continue
         scene.cycles.max_bounces = bounces
         for frame in frames:
             camera.matrix_world = Matrix(manifest["frames"][frame]["transform_matrix"])

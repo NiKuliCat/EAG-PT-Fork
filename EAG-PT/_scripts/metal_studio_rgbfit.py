@@ -33,35 +33,45 @@ def rgb_views(root, names):
     return result
 
 
-def main():
-    import torch
-    from libraries.classes import EmissionAwareGaussians, singlebounce_rgb_errors
-    from libraries.utilities import setup_torch_and_random
-
-    p = argparse.ArgumentParser(description=__doc__)
-    for arg in ("dataset","legacy","checkpoint","output"):
-        p.add_argument("--"+arg,required=True,type=Path)
-    p.add_argument("--variant",choices=("rgb_arm","rgb_lambert"),required=True)
-    args = p.parse_args()
-    split = release(args.dataset)
-    if read(args.legacy/"receipt.json")["release_sha256"] != sha256(args.dataset/"aov-audit.json"):
-        raise ValueError("Legacy inputs do not match the accepted dataset")
-    args.output.mkdir(parents=True,exist_ok=False)
-    setup_torch_and_random()
-    names = split["train"]
-    views = rgb_views(args.legacy,names)
-    spec = read(PROTOCOL)["rgb_only"]
+def rgb_schedule(names, steps_per_phase):
     sequence = []
     rng = random.Random(0)
-    while len(sequence)<spec["steps_per_phase"]:
+    if not names or steps_per_phase < 1:
+        raise ValueError("At least one training view and step are required")
+    while len(sequence)<steps_per_phase:
         bucket = list(names)
         rng.shuffle(bucket)
         sequence.extend(bucket)
-    sequence = sequence[:spec["steps_per_phase"]]*2
-    source = sha256(args.checkpoint)
-    model = EmissionAwareGaussians.LoadPly(args.checkpoint)
+    return sequence[:steps_per_phase]*2
+
+
+def fit_rgb_inputs(checkpoint, output, variant, sequence, spec, loss_for_step, metadata):
+    """Run the same two-optimizer protocol on single- or multi-light RGB observations.
+
+    The loss callback accepts (zero_based_step, camera_entry, model, renderer, spp) and
+    returns PQ and linear errors. It may supply edited lighting using the model's material
+    tensors; the original model's frozen fields are checked on disk after each phase.
+    """
+    import torch
+    from plyfile import PlyData
+    from libraries.classes import EmissionAwareGaussians
+    if variant not in ("rgb_arm","rgb_lambert") or len(sequence) != 2*spec["steps_per_phase"]:
+        raise ValueError("RGB-only fit requires a supported BRDF and two equal camera budgets")
+    output.mkdir(parents=True,exist_ok=False)
+    source = sha256(checkpoint)
+    model = EmissionAwareGaussians.LoadPly(checkpoint)
+    original = PlyData.read(checkpoint)["vertex"].data
+    if not {"roughnesses","metallics"}.issubset(original.dtype.names):
+        # The historical baseline PLY predates these material channels. Preserve every source
+        # property and publish the loader's explicit default Roughness/Metallic initialization.
+        checkpoint = output/"canonical-input.ply"
+        model.savePly(checkpoint)
+        canonical = PlyData.read(checkpoint)["vertex"].data
+        if not all(k in canonical.dtype.names and original[k].tobytes()==canonical[k].tobytes()
+                   for k in original.dtype.names):
+            raise ValueError("Historical input normalization changed an existing PLY field")
     renderer = make_renderer(model)
-    lambert = args.variant=="rgb_lambert"
+    lambert = variant=="rgb_lambert"
     renderer.setPbrLambertShading(lambert)
     fields = {f"albedos_{i}" for i in range(3)}
     fields_phase1 = fields if lambert else fields|{"roughnesses"}
@@ -73,9 +83,9 @@ def main():
         elif i==spec["steps_per_phase"]:
             for t in active:
                 t.requires_grad_(False)
-            intermediate = args.output/"phase1.ply"
+            intermediate = output/"phase1.ply"
             model.savePly(intermediate)
-            verify_frozen(args.checkpoint,intermediate,fields_phase1)
+            verify_frozen(checkpoint,intermediate,fields_phase1)
             if not lambert:
                 model.metallics.fill_(.05)
             active = [model.albedos] if lambert else [model.metallics]
@@ -85,7 +95,7 @@ def main():
             optimizer = torch.optim.Adam(active,lr=spec["lr"])
         torch.cuda.synchronize()
         tick = time.perf_counter()
-        pq, linear = singlebounce_rgb_errors(views[name],renderer,model,spec["spp"])
+        pq, linear = loss_for_step(i,name,model,renderer,spec["spp"])
         loss = pq.mean()
         optimizer.zero_grad()
         loss.backward()
@@ -104,15 +114,37 @@ def main():
     for phase in (steps[:spec["steps_per_phase"]],steps[spec["steps_per_phase"]:]):
         if any(max(s["grad_l2"][j] for s in phase)==0 for j in range(len(phase[0]["grad_l2"]))):
             raise ValueError("A requested RGB-only material never received a nonzero gradient")
-    output = args.output/"model.ply"
-    model.savePly(output)
-    frozen = verify_frozen(intermediate,output,fields if lambert else {"metallics"})
-    save(args.output/"steps.json",steps)
-    save(args.output/"receipt.json",{"variant":args.variant,"sequence":sequence,"release_sha256":sha256(args.dataset/"aov-audit.json"),
-         "protocol_sha256":sha256(PROTOCOL),"source_sha256":source,"phase1_sha256":sha256(intermediate),
-         "output_sha256":sha256(output),"frozen_phase2":frozen,"gaussians":model.count,
+    final = output/"model.ply"
+    model.savePly(final)
+    frozen = verify_frozen(intermediate,final,fields if lambert else {"metallics"})
+    save(output/"steps.json",steps)
+    save(output/"receipt.json",{**metadata,"variant":variant,"sequence":sequence,
+         "source_sha256":source,"canonical_source_sha256":sha256(checkpoint),"phase1_sha256":sha256(intermediate),
+         "output_sha256":sha256(final),"frozen_phase2":frozen,"gaussians":model.count,
          "seconds_training":sum(s["seconds"] for s in steps),"peak_torch_allocated_bytes":torch.cuda.max_memory_allocated(),
          "device":torch.cuda.get_device_name(),"code_commit":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()})
+
+
+def main():
+    from libraries.classes import singlebounce_rgb_errors
+    from libraries.utilities import setup_torch_and_random
+    p = argparse.ArgumentParser(description=__doc__)
+    for arg in ("dataset","legacy","checkpoint","output"):
+        p.add_argument("--"+arg,required=True,type=Path)
+    p.add_argument("--variant",choices=("rgb_arm","rgb_lambert"),required=True)
+    args = p.parse_args()
+    split = release(args.dataset)
+    release_hash = sha256(args.dataset/"aov-audit.json")
+    if read(args.legacy/"receipt.json")["release_sha256"] != release_hash:
+        raise ValueError("Legacy inputs do not match the accepted dataset")
+    setup_torch_and_random()
+    views = rgb_views(args.legacy,split["train"])
+    spec = read(PROTOCOL)["rgb_only"]
+    sequence = rgb_schedule(split["train"],spec["steps_per_phase"])
+    def loss_for_step(step, name, model, renderer, spp):
+        return singlebounce_rgb_errors(views[name],renderer,model,spp)
+    fit_rgb_inputs(args.checkpoint,args.output,args.variant,sequence,spec,loss_for_step,
+                   {"release_sha256":release_hash,"protocol_sha256":sha256(PROTOCOL)})
 
 
 if __name__=="__main__":
