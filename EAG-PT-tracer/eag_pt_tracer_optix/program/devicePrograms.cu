@@ -467,6 +467,16 @@ namespace osc
         return kd + spec;
     }
 
+    __device__ __forceinline__ float3 eval_path_brdf(
+        const float3 &normal, const float3 &wi, const float3 &wo,
+        const float3 &basecolor, float metallic, float roughness)
+    {
+        if (optixLaunchParams.pbr_pt_lambert_shading)
+            return dot(normal, wi) > 0.0f && dot(normal, wo) > 0.0f
+                       ? basecolor / M_PIf : make_float3(0.0f);
+        return eval_disney_brdf(normal, wi, wo, basecolor, metallic, roughness);
+    }
+
     struct DisneyMaterialPartials
     {
         float basecolor;
@@ -956,16 +966,24 @@ namespace osc
                     // new: ray_direction_incident, probability
                     const float cosine = dot(intersection_Normal, ray_direction_incident);
                     const float pdf = fmaxf(probability, 1.0e-6f);
-                    path_throughput *= eval_disney_brdf(
+                    path_throughput *= eval_path_brdf(
                         intersection_Normal, ray_direction_incident, ray_direction_outgoing,
                         intersection_Albedo, intersection_Metallic, intersection_Roughness)
                         * cosine / pdf;
 
                     DisneyMaterialPartials partials;
                     if (fixed_proposal)
-                        partials = eval_disney_material_partials(
-                            intersection_Normal, ray_direction_incident, ray_direction_outgoing,
-                            intersection_Albedo, intersection_Metallic, intersection_Roughness);
+                    {
+                        if (optixLaunchParams.pbr_pt_lambert_shading)
+                        {
+                            const bool front = cosine > 0.0f && dot(intersection_Normal, ray_direction_outgoing) > 0.0f;
+                            partials = {front ? 1.0f / M_PIf : 0.0f, make_float3(0.0f), make_float3(0.0f)};
+                        }
+                        else
+                            partials = eval_disney_material_partials(
+                                intersection_Normal, ray_direction_incident, ray_direction_outgoing,
+                                intersection_Albedo, intersection_Metallic, intersection_Roughness);
+                    }
 
                     // directly update the intersection values
                     trace_forth_with_material(
@@ -1091,10 +1109,8 @@ namespace osc
                                             ? target_surfel_id
                                             : -1,
                                         per_ray_data, per_ray_data_u0, per_ray_data_u1);
-                                    const float3 brdf = optixLaunchParams.pbr_pt_lambert_shading
-                                        ? basecolor / M_PIf
-                                        : eval_disney_brdf(normal, light_direction, outgoing,
-                                                           basecolor, metallic, roughness);
+                                    const float3 brdf = eval_path_brdf(normal, light_direction, outgoing,
+                                                                      basecolor, metallic, roughness);
                                     const float bsdf_pdf = disney_mixture_pdf(
                                         normal, light_direction, outgoing,
                                         basecolor, metallic, roughness);
@@ -1133,9 +1149,7 @@ namespace osc
                         break;
 
                     const float NoL = fmaxf(dot(normal, incident), 0.0f);
-                    const float3 brdf = optixLaunchParams.pbr_pt_lambert_shading
-                        ? basecolor / M_PIf
-                        : eval_disney_brdf(normal, incident, outgoing, basecolor, metallic, roughness);
+                    const float3 brdf = eval_path_brdf(normal, incident, outgoing, basecolor, metallic, roughness);
                     throughput *= brdf * (NoL / fmaxf(bsdf_pdf, 1.0e-7f));
                     if (!isfinite(throughput.x) || !isfinite(throughput.y) ||
                         !isfinite(throughput.z) || max_component(throughput) <= 0.0f)

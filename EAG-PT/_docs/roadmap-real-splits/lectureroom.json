@@ -1,0 +1,237 @@
+{
+  "scene": "SelfCaptured/lectureroom",
+  "archive_sha256": "66a96d30e8f6587a80dffe30c130c3b6b55e5c60d9f37bf6ee948f06d6e86f0f",
+  "splits": {
+    "train": [
+      "frame0001",
+      "frame0002",
+      "frame0003",
+      "frame0005",
+      "frame0006",
+      "frame0007",
+      "frame0009",
+      "frame0010",
+      "frame0011",
+      "frame0013",
+      "frame0014",
+      "frame0015",
+      "frame0017",
+      "frame0018",
+      "frame0019",
+      "frame0021",
+      "frame0022",
+      "frame0023",
+      "frame0025",
+      "frame0026",
+      "frame0027",
+      "frame0029",
+      "frame0030",
+      "frame0031",
+      "frame0033",
+      "frame0034",
+      "frame0035",
+      "frame0037",
+      "frame0038",
+      "frame0039",
+      "frame0041",
+      "frame0042",
+      "frame0043",
+      "frame0045",
+      "frame0046",
+      "frame0047",
+      "frame0049",
+      "frame0050",
+      "frame0051",
+      "frame0053",
+      "frame0054",
+      "frame0055",
+      "frame0057",
+      "frame0058",
+      "frame0059",
+      "frame0061",
+      "frame0062",
+      "frame0063",
+      "frame0065",
+      "frame0066",
+      "frame0067",
+      "frame0069",
+      "frame0070",
+      "frame0071",
+      "frame0073",
+      "frame0074",
+      "frame0075",
+      "frame0078",
+      "frame0079",
+      "frame0080",
+      "frame0082",
+      "frame0083",
+      "frame0084",
+      "frame0086",
+      "frame0087",
+      "frame0088",
+      "frame0090",
+      "frame0091",
+      "frame0092",
+      "frame0094",
+      "frame0095",
+      "frame0096",
+      "frame0098",
+      "frame0099"
+    ],
+    "dev": [
+      "frame0004",
+      "frame0012",
+      "frame0020",
+      "frame0028",
+      "frame0036",
+      "frame0044",
+      "frame0052",
+      "frame0060",
+      "frame0068",
+      "frame0077",
+      "frame0085",
+      "frame0093"
+    ],
+    "test": [
+      "frame0000",
+      "frame0008",
+      "frame0016",
+      "frame0024",
+      "frame0032",
+      "frame0040",
+      "frame0048",
+      "frame0056",
+      "frame0064",
+      "frame0072",
+      "frame0081",
+      "frame0089",
+      "frame0097"
+    ]
+  },
+  "lights": {
+    "SelfCaptured/lectureroom": {
+      "pose_max_abs": 0.0,
+      "intrinsics_max_abs": 0.0,
+      "camera_count": 99,
+      "radiance_headers": [
+        {
+          "window": [
+            0,
+            0,
+            359,
+            539
+          ],
+          "size": [
+            360,
+            540
+          ],
+          "channels": {
+            "B": [
+              2,
+              1,
+              1
+            ],
+            "G": [
+              2,
+              1,
+              1
+            ],
+            "R": [
+              2,
+              1,
+              1
+            ]
+          },
+          "chromaticities": null,
+          "exposureTime": null
+        }
+      ],
+      "transforms_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba"
+    },
+    "SelfCaptured/lectureroom-relighted-B-front": {
+      "pose_max_abs": 0.0,
+      "intrinsics_max_abs": 0.0,
+      "camera_count": 99,
+      "radiance_headers": [
+        {
+          "window": [
+            0,
+            0,
+            359,
+            539
+          ],
+          "size": [
+            360,
+            540
+          ],
+          "channels": {
+            "B": [
+              2,
+              1,
+              1
+            ],
+            "G": [
+              2,
+              1,
+              1
+            ],
+            "R": [
+              2,
+              1,
+              1
+            ]
+          },
+          "chromaticities": null,
+          "exposureTime": null
+        }
+      ],
+      "transforms_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba"
+    },
+    "SelfCaptured/lectureroom-relighted-C-back": {
+      "pose_max_abs": 0.0,
+      "intrinsics_max_abs": 0.0,
+      "camera_count": 99,
+      "radiance_headers": [
+        {
+          "window": [
+            0,
+            0,
+            359,
+            539
+          ],
+          "size": [
+            360,
+            540
+          ],
+          "channels": {
+            "B": [
+              2,
+              1,
+              1
+            ],
+            "G": [
+              2,
+              1,
+              1
+            ],
+            "R": [
+              2,
+              1,
+              1
+            ]
+          },
+          "chromaticities": null,
+          "exposureTime": null
+        }
+      ],
+      "transforms_sha256": "fe2d68e9ea7156f65e0676ee47a176748981c3bc14cc105dfd4d705bc4b022ba"
+    }
+  },
+  "representatives": [
+    "frame0000",
+    "frame0048"
+  ],
+  "material_gt": false,
+  "registered_relight": true,
+  "split_rule": "original manifest index mod 8: test=0, dev=4, remainder=train"
+}

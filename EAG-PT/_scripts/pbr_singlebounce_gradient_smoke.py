@@ -1,5 +1,6 @@
 """Check fixed-proposal single-bounce material gradients on a Linux OptiX build."""
 
+import argparse
 from types import SimpleNamespace
 
 import torch
@@ -30,7 +31,7 @@ def centered_differences(render_loss, material):
     return gradient
 
 
-def main():
+def main(lambert=False):
     setup_torch_and_random()
     # The camera ray hits only the receiver. Reflected rays can see the
     # off-axis light behind the camera, which gives a measurable roughness slope.
@@ -54,6 +55,8 @@ def main():
     camera = SimpleNamespace(image_height=1, image_width=1, generateRays=lambda: rays)
 
     renderer = optix.SampleRenderer()
+    if lambert:
+        renderer.setPbrLambertShading(True)
     vertices, indices = (
         surfels.get_triangles_vertices_and_indices_for_optix_build_acceleration_structure()
     )
@@ -79,7 +82,10 @@ def main():
         if actual is None or not torch.isfinite(actual).all():
             raise AssertionError(f"{name} gradient is missing or nonfinite.")
         expected = centered_differences(render_loss, material)
-        if not (expected[0].abs() > 1e-4).all():
+        if lambert and name != "BaseColor":
+            torch.testing.assert_close(expected, torch.zeros_like(expected), rtol=0, atol=1e-7)
+            torch.testing.assert_close(actual, torch.zeros_like(actual), rtol=0, atol=1e-7)
+        elif not (expected[0].abs() > 1e-4).all():
             raise AssertionError(f"{name} finite differences are degenerate: {expected[0]}")
         torch.testing.assert_close(actual[0], expected[0], rtol=0.02, atol=3e-4)
         # The light supplies fixed incident radiance, so its material has zero gradient.
@@ -93,4 +99,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lambert", action="store_true")
+    main(parser.parse_args().lambert)
