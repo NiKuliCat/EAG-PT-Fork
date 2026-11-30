@@ -2610,6 +2610,10 @@ class EmissionAwareGaussians:
 
         sample_renderer = eag_pt_tracer_optix.SampleRenderer()
         configure_window_clip(sample_renderer, tracer_config)
+        if getattr(tracer_config, "PBR_PT_LAMBERT_SHADING", False):
+            if not tracer_config.PBR_ENABLED:
+                raise ValueError("PBR_PT_LAMBERT_SHADING requires the A8 integrator")
+            sample_renderer.setPbrLambertShading(True)
         triangles_vertices, triangles_indices = (
             self.get_triangles_vertices_and_indices_for_optix_build_acceleration_structure()
         )
@@ -2943,6 +2947,7 @@ class EmissionAwareGaussians:
             f.write(f"emissive_surfels_count = {emitter_ids.numel()}\n")
             f.write(
                 f"pbr_pt_use_disney_sampling = {tracer_config.PBR_PT_USE_DISNEY_SAMPLING}\n"
+                f"pbr_pt_lambert_shading = {getattr(tracer_config, 'PBR_PT_LAMBERT_SHADING', False)}\n"
             )
             f.write(f"pbr_pt_use_nee = {tracer_config.PBR_PT_USE_NEE}\n")
             f.write(f"pbr_pt_use_mis = {tracer_config.PBR_PT_USE_MIS}\n")

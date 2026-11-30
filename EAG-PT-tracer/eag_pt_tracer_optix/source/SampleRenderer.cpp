@@ -8,7 +8,10 @@
 #include "../ptx/devicePrograms.h"
 
 #include <cuda.h>
+#include <charconv>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 
 /*! \namespace osc - Optix Siggraph Course */
@@ -401,6 +404,12 @@ namespace osc
     optix, creates module, pipeline, programs, SBT, etc. */
   SampleRenderer::SampleRenderer()
   {
+    if (const char *seed = std::getenv("EAG_PT_PATH_SEED")) {
+      const char *end = seed + std::strlen(seed);
+      const auto parsed = std::from_chars(seed, end, launchParams.pathtracing_seed);
+      if (parsed.ec != std::errc{} || parsed.ptr != end)
+        throw std::invalid_argument("EAG_PT_PATH_SEED must be an unsigned decimal integer");
+    }
     initOptix();
 
     std::cout << "#osc: creating optix context ..." << std::endl;
@@ -424,6 +433,11 @@ namespace osc
 
     launchParamsBuffer.alloc(sizeof(launchParams));
     std::cout << "#osc: context, module, pipeline, etc, all set up ..." << std::endl;
+  }
+
+  void SampleRenderer::setPbrLambertShading(bool enabled)
+  {
+    launchParams.pbr_pt_lambert_shading = enabled ? 1 : 0;
   }
 
   void SampleRenderer::setKitchenWindowClip(int source_count, float plane_y, float x_min, float x_max,

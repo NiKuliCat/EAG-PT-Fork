@@ -78,6 +78,7 @@ class TracerConfig(BaseConfig):
 
         # [PBR path tracing]
         self.PBR_PT_USE_DISNEY_SAMPLING: bool = True
+        self.PBR_PT_LAMBERT_SHADING: bool = False
         self.PBR_PT_USE_NEE: bool = True
         self.PBR_PT_USE_MIS: bool = True
         self.PBR_PT_EXCLUDE_SHADOW_SOURCE: bool = True

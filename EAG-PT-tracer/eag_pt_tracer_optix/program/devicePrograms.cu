@@ -1012,7 +1012,7 @@ namespace osc
         const uint3 launchIndex = optixGetLaunchIndex();
         const int i_pixel = launchIndex.y * optixLaunchParams.WIDTH + launchIndex.x;
         curandState curand_state;
-        curand_init(0, i_pixel, 0, &curand_state);
+        curand_init(optixLaunchParams.pathtracing_seed, i_pixel, 0, &curand_state);
         PerRayData per_ray_data;
         IntersectionInfo buffer[ANYHIT_CHUNK_BUFFER_SIZE];
         per_ray_data.buffer = buffer;
@@ -1091,9 +1091,10 @@ namespace osc
                                             ? target_surfel_id
                                             : -1,
                                         per_ray_data, per_ray_data_u0, per_ray_data_u1);
-                                    const float3 brdf = eval_disney_brdf(
-                                        normal, light_direction, outgoing,
-                                        basecolor, metallic, roughness);
+                                    const float3 brdf = optixLaunchParams.pbr_pt_lambert_shading
+                                        ? basecolor / M_PIf
+                                        : eval_disney_brdf(normal, light_direction, outgoing,
+                                                           basecolor, metallic, roughness);
                                     const float bsdf_pdf = disney_mixture_pdf(
                                         normal, light_direction, outgoing,
                                         basecolor, metallic, roughness);
@@ -1132,8 +1133,9 @@ namespace osc
                         break;
 
                     const float NoL = fmaxf(dot(normal, incident), 0.0f);
-                    const float3 brdf = eval_disney_brdf(
-                        normal, incident, outgoing, basecolor, metallic, roughness);
+                    const float3 brdf = optixLaunchParams.pbr_pt_lambert_shading
+                        ? basecolor / M_PIf
+                        : eval_disney_brdf(normal, incident, outgoing, basecolor, metallic, roughness);
                     throughput *= brdf * (NoL / fmaxf(bsdf_pdf, 1.0e-7f));
                     if (!isfinite(throughput.x) || !isfinite(throughput.y) ||
                         !isfinite(throughput.z) || max_component(throughput) <= 0.0f)

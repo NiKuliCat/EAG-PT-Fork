@@ -22,6 +22,7 @@ namespace osc
         SampleRenderer();
 
         ~SampleRenderer();
+        void setPbrLambertShading(bool enabled);
         void setKitchenWindowClip(int source_count, float plane_y, float x_min, float x_max,
                                   float z_min, float z_max, float guard);
         void setPrimaryHitRecorder(uintptr_t slots, uintptr_t ids, uintptr_t distances, int stride);
