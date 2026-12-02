@@ -93,6 +93,7 @@ def main():
     p.add_argument("--subset",choices=["train","dev","test","smoke","representatives"],required=True)
     p.add_argument("--dev-names",type=Path,help="JSON array of preselected development cameras")
     p.add_argument("--lr",type=float,default=.01)
+    p.add_argument("--scale-hdr-step", action="store_true", help="Scale Adam displacement by initial HDR amplitude")
     p.add_argument("--spp",type=int,default=64)
     p.add_argument("--scenario",type=int,required=True)
     args = p.parse_args()
@@ -169,7 +170,7 @@ def main():
             for c, image in zip(evaluation_order, images, strict=True):
                 c.gt_image_radiance_rgb_linear_premultiplied = image
             train_radiance(model, evaluation_order, args.edited, args.out, steps=4 if args.subset=="smoke" else 3000,
-                           lr=args.lr)
+                           lr=args.lr, scale_hdr_step=args.scale_hdr_step)
         else:
             torch.cuda.reset_peak_memory_stats()
             summary = measure(model, evaluation_order, images, args.out)

@@ -42,7 +42,7 @@ def save_frozen_model(source, output, colors):
     return frozen
 
 
-def train_radiance(model, cameras, source, output, *, steps=3000, lr=.01, seed=0):
+def train_radiance(model, cameras, source, output, *, steps=3000, lr=.01, seed=0, scale_hdr_step=False):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     if (output/"baked.ply").exists() or steps < 1 or lr <= 0 or not cameras:
@@ -50,6 +50,7 @@ def train_radiance(model, cameras, source, output, *, steps=3000, lr=.01, seed=0
     renderer = build_renderer(model)
     colors = torch.nn.Parameter(model.radiances.detach().clone())
     model.radiances = colors
+    gain = colors.detach().amax(dim=1, keepdim=True).clamp(min=1) if scale_hdr_step else None
     optimizer = torch.optim.Adam([colors], lr=lr)
     rng, losses = random.Random(seed), []
     torch.cuda.reset_peak_memory_stats()
@@ -64,8 +65,12 @@ def train_radiance(model, cameras, source, output, *, steps=3000, lr=.01, seed=0
         loss.backward()
         if not torch.isfinite(loss) or colors.grad is None or not torch.isfinite(colors.grad).all():
             raise ValueError(f"Invalid baking loss or gradient at {camera.name}, step {step+1}")
+        if gain is not None:
+            before = colors.detach().clone()
         optimizer.step()
         with torch.no_grad():
+            if gain is not None:
+                colors.copy_(torch.lerp(before, colors, gain))
             colors.clamp_(min=0)
         losses.append([step+1, camera.name, loss.item()])
     torch.cuda.synchronize()
@@ -76,5 +81,8 @@ def train_radiance(model, cameras, source, output, *, steps=3000, lr=.01, seed=0
                "device": torch.cuda.get_device_name(), "peak_pytorch_bytes": torch.cuda.max_memory_allocated(),
                "edited_sha256": digest(source), "baked_sha256": digest(target), "bytes": target.stat().st_size,
                "gaussians": len(colors), "frozen_fields": frozen, "camera_sequence_and_loss": losses}
+    if gain is not None:
+        receipt["adam_step_gain"] = dict(rule="max(1, initial max RGB)",
+                                         affected=int((gain > 1).sum()), maximum=float(gain.max()))
     (output/"bake.json").write_text(json.dumps(receipt, allow_nan=False)+"\n")
     return receipt
