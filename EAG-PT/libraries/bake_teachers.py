@@ -38,7 +38,7 @@ def write_manifest(folder, records, edited, spp, bounce, scenario, *, split="tra
     staged.replace(target)
 
 
-def teacher_paths(folder, cameras, edited, *, require_manifest, split="train"):
+def teacher_paths(folder, cameras, edited, *, require_manifest, split="train", allow_subset=False):
     folder = Path(folder)
     manifest_path = folder / "teachers.json"
     if not manifest_path.exists():
@@ -63,8 +63,10 @@ def teacher_paths(folder, cameras, edited, *, require_manifest, split="train"):
         raise ValueError("Teacher manifest has an incompatible version, split or model hash")
     records = doc["cameras"]
     by_name = {entry["name"]: entry for entry in records}
+    requested = {c.name for c in cameras}
     if (len(by_name) != len(records) or len({r["file"] for r in records}) != len(records)
-            or len(cameras) != len(records) or set(by_name) != {c.name for c in cameras}):
+            or len(requested) != len(cameras) or not requested <= by_name.keys()
+            or (not allow_subset and len(cameras) != len(records))):
         raise ValueError("Teacher and training-camera identities differ")
     paths = []
     for camera in cameras:

@@ -90,7 +90,9 @@ def main():
     p.add_argument("--teachers",type=Path)
     p.add_argument("--ground-truth",type=Path,help="Registered RGB reference under the edited illumination")
     p.add_argument("--baked",type=Path)
-    p.add_argument("--subset",choices=["train","test","smoke","representatives"],required=True)
+    p.add_argument("--subset",choices=["train","dev","test","smoke","representatives"],required=True)
+    p.add_argument("--dev-names",type=Path,help="JSON array of preselected development cameras")
+    p.add_argument("--lr",type=float,default=.01)
     p.add_argument("--spp",type=int,default=64)
     p.add_argument("--scenario",type=int,required=True)
     args = p.parse_args()
@@ -125,7 +127,13 @@ def main():
         spec = Path(__file__).resolve().parents[1]/"_docs/metal-studio-protocol.json"
         indices = json.loads(spec.read_text())["render"]["representative_test_indices"]
         representatives = [test[i] for i in indices]
-    names = {"train":train, "test":test, "smoke": train[:4], "representatives":representatives}[args.subset]
+    dev = splits["splits"]["dev"]
+    if args.dev_names:
+        selected = json.loads(args.dev_names.read_text())
+        if args.subset != "dev" or not selected or len(set(selected)) != len(selected) or not set(selected) <= set(dev):
+            raise ValueError("Invalid preselected development cameras")
+        dev = selected
+    names = {"train":train, "dev":dev, "test":test, "smoke": train[:4], "representatives":representatives}[args.subset]
     if args.subset == "representatives" and not set(names)<=set(test):
         raise ValueError("Representative cameras outside test split")
     cams = EAGNvsDataset.LoadBlenderTransformsJson(config, args.dataset/"transforms.json", frame_names=names)
@@ -160,7 +168,8 @@ def main():
         if args.mode == "fit":
             for c, image in zip(evaluation_order, images, strict=True):
                 c.gt_image_radiance_rgb_linear_premultiplied = image
-            train_radiance(model, evaluation_order, args.edited, args.out, steps=4 if args.subset=="smoke" else 3000)
+            train_radiance(model, evaluation_order, args.edited, args.out, steps=4 if args.subset=="smoke" else 3000,
+                           lr=args.lr)
         else:
             torch.cuda.reset_peak_memory_stats()
             summary = measure(model, evaluation_order, images, args.out)
