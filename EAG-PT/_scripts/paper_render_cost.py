@@ -19,7 +19,7 @@ def main():
     p.add_argument("--baseline", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--scene", choices=("kitchen", "livingroom", "lectureroom"), required=True)
-    p.add_argument("--arm", choices=("b0", "rgb_lambert", "rgb_arm", "rgb_arm_rr"), required=True)
+    p.add_argument("--arm", choices=("b0", "rgb_lambert", "rgb_arm", "rgb_arm_rr", "rgb_arm_as_lambert"), required=True)
     p.add_argument("--confirmation", action="store_true",help="One warm 16-SPP pass on all other registered test cameras")
     args = p.parse_args()
     root, scene, arm, out = args.baseline.resolve(), args.scene, args.arm, args.output
@@ -27,7 +27,10 @@ def main():
     real = scene == "lectureroom"
     base = base/"A" if real else base
     light = "C" if real else "B"
-    refarm = "rgb_arm" if arm == "rgb_arm_rr" else arm
+    shader_only = arm == "rgb_arm_as_lambert"
+    if shader_only and args.confirmation:
+        p.error("The shader-only arm uses all cameras")
+    refarm = "rgb_arm" if arm == "rgb_arm_rr" or shader_only else arm
     official = arm == "b0"
     archived = base/refarm/"spp64"/light
     registered = read(archived/"receipt.json")
@@ -42,7 +45,9 @@ def main():
         raise ValueError("Released model or split differs")
     test = registered["frames"]
     names = [test[round(i*(len(test)-1)/3)] for i in range(4)]
-    if args.confirmation:
+    if shader_only:
+        names=test
+    elif args.confirmation:
         names=[n for n in test if n not in names]
     if official:
         if (bundle/"source-commit.txt").read_text().strip()!=COMMIT:
@@ -75,7 +80,7 @@ def main():
                                     model.radiances,model.emissives,model.albedos)]
     options=[]
     if not official:
-        renderer.setPbrLambertShading(arm=="rgb_lambert")
+        renderer.setPbrLambertShading(arm=="rgb_lambert" or shader_only)
         emit=[t.contiguous() for t in model.buildEmitterSamplingDistribution(emissive_threshold=cfg.PBR_PT_EMITTER_THRESHOLD)]
         options=[cfg.PBR_PT_USE_DISNEY_SAMPLING,True,True,cfg.PBR_PT_EXCLUDE_SHADOW_SOURCE,
                  cfg.PBR_PT_EXCLUDE_SHADOW_TARGET,arm=="rgb_arm_rr",3,cfg.PBR_PT_LIGHT_SAMPLES,.01]
@@ -101,7 +106,7 @@ def main():
     rows=[]
     with torch.no_grad():
         render(cams[0],4)
-        budgets=((16,),) if args.confirmation else ((4,16,64),(64,16,4))
+        budgets=((16,),) if args.confirmation or shader_only else ((4,16,64),(64,16,4))
         for repeat,settings in enumerate(budgets):
             for spp in settings:
                 for c in (cams if repeat==0 else reversed(cams)):

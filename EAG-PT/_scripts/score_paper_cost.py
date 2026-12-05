@@ -56,12 +56,77 @@ def means(rows,fields):
     return {k:float(np.mean([v[k] for v in rows.values()])) for k in fields}
 
 
+def kitchen_metal_review(old, coverage, out):
+    """Select representative metal crops using only reference coverage, before reading any predictions."""
+    base = old / "benchmark-kitchen"
+    split = read(base / "split.json")
+    ranked = sorted((row["metal"]["pixels"], name) for name, row in coverage.items() if row["metal"]["pixels"])
+    if len(ranked) < 3:
+        raise ValueError("At least three metal-positive cameras required")
+    quantiles = (.25, .50, .75)
+    labels = ("GT / crop", "GT metal / highlight", "GT", "Official B0", "RGB Lambert", "RGB PBR", "AOV Lambert", "AOV PBR")
+    methods = ("b0", "rgb_lambert", "rgb_arm", "aov_lambert", "aov_pbr")
+    width, height = 240, 168
+    canvas = Image.new("RGB", (width * len(labels), (height+48) * len(quantiles)))
+    draw = ImageDraw.Draw(canvas)
+    inputs = Inputs()
+    metadata = {}
+    for index, q in enumerate(quantiles):
+        count, name = ranked[round(q*(len(ranked)-1))]
+        ref, masks = target(name, "kitchen", old, split, inputs)
+        mask = masks["metal"]
+        if int(mask.sum()) != count:
+            raise ValueError(f"Reference coverage mismatch for {name}")
+        # Highest support in a fixed-size crop. Tuple ordering resolves ties by upper-left position.
+        support, y, x = min((-int(mask[y:y+112, x:x+160].sum()), y, x)
+                            for y in range(0, mask.shape[0]-111, 8) for x in range(0, mask.shape[1]-159, 8))
+        crop = np.s_[y:y+112, x:x+160]
+        if support >= 0:
+            raise ValueError(f"Empty metal crop for {name}")
+        metal = mask[crop]
+        highlight = masks["metal_highlight"][crop]
+        def display(a):
+            return Image.fromarray(np.rint(255*srgb(a)).astype(np.uint8))
+        overview = display(ref)
+        ImageDraw.Draw(overview).rectangle((x,y,x+159,y+111), outline="yellow", width=3)
+        key = np.zeros((*metal.shape,3), dtype=np.uint8)
+        key[metal] = (232,232,232)
+        key[highlight] = (255,158,45)
+        tiles = [overview, Image.fromarray(key), display(ref[crop])]
+        details = [name, f"{-support} metal px", "linear GT"]
+        values = {}
+        for arm in methods:
+            pred = inputs.exr(rendered(base/arm/"spp64"/"B", name, 64, "denoised"), RGB)[crop]
+            values[arm] = float(np.abs(pred[metal]-ref[crop][metal]).mean(dtype=np.float64))
+            tiles.append(display(pred))
+            details.append(f"metal MAE {values[arm]:.4f}")
+        y0 = index*(height+48)
+        for j, (label, tile, detail) in enumerate(zip(labels, tiles, details)):
+            x0 = width*j
+            draw.text((x0+4,y0+4),label,fill="white")
+            if j == 0:
+                tile.thumbnail((width,height))
+            else:
+                tile = tile.resize((width,height), Image.Resampling.NEAREST)
+            canvas.paste(tile,(x0,y0+24))
+            draw.text((x0+4,y0+height+28),detail,fill="white")
+        metadata[name] = dict(coverage_quantile=q,full_metal_pixels=count,xywh=[x,y,160,112],
+                              crop_metal_pixels=-support,crop_highlight_pixels=int(highlight.sum()),linear_mae=values)
+    canvas.save(out/"kitchen-metal.webp",quality=95)
+    save(out/"crops.json", dict(cameras=metadata,inputs=inputs.hashes))
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for k in ("baseline","run","output"): p.add_argument("--"+k,type=Path,required=True)
+    p.add_argument("--metal-review-only",action="store_true")
     args=p.parse_args()
     old,run,out=args.baseline.resolve(),args.run.resolve(),args.output.resolve()
     out.mkdir(parents=True,exist_ok=False)
+    if args.metal_review_only:
+        coverage=read(run/"report/kitchen-regions.json")["64/b0/B/denoised"]
+        kitchen_metal_review(old,coverage,out)
+        return
     if sha256(old/"cross-scene/five-scene.json")!="db219d711f2fa2bf77f79813e736b48e02ee5888eee94459d81663309ade1ab5":
         raise ValueError("Historical benchmark identity")
     history,raw,hist_masks,curves,pairs,targets={},{},{},{},{},{}
@@ -174,18 +239,7 @@ def main():
         canvas.save(out/(scene+".webp"),quality=91)
         all_hashes[scene]=inp.hashes
         if scene=="kitchen":
-            _,ms=target(n,scene,old,split,inp)
-            mask=ms["metal"]
-            _,y,x=max((int(mask[y:y+112,x:x+160].sum()),y,x)
-                      for y in range(0,mask.shape[0]-111,8) for x in range(0,mask.shape[1]-159,8))
-            crops=Image.new("RGB",(320*5,248)); draw=ImageDraw.Draw(crops)
-            pa=base/"aov_pbr"/"spp64"/light
-            images=[*pics[:4],inp.exr(rendered(pa,n,64,"denoised"),RGB)]
-            for i,(pic,label) in enumerate(zip(images,("GT","B0","RGB Lambert","RGB PBR","AOV PBR"))):
-                tile=np.uint8(np.rint(srgb(pic[y:y+112,x:x+160])*255))
-                crops.paste(Image.fromarray(tile).resize((320,224)),(i*320,24))
-                draw.text((i*320+4,4),f"{n}  {label}",fill="white")
-            crops.save(out/"kitchen-metal.webp",quality=94)
+            kitchen_metal_review(old,hist_masks["64/b0/B/denoised"],out)
     save(out/"input-sha256.json",all_hashes)
     save(out/"metal-pairs.json",history["kitchen"]["metal_pairs"])
     save(out/"existing-per-view.json",history)
