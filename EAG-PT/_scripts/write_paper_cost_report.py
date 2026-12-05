@@ -16,12 +16,61 @@ def sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def plot_material_effects(out):
+    """Draw camera-paired contrasts from the published 64-SPP scores."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    existing = read(out/"existing-per-view.json")
+    regions = read(out/"metal-pairs.json")
+    fig, (scene_ax, material_ax) = plt.subplots(1,2,figsize=(11.6,4.25))
+    fig.subplots_adjust(left=.10,right=.98,bottom=.24,top=.82,wspace=.45)
+    colors = ("#006986","#9B422B")
+    def point(ax, x, ci, y, group, label):
+        ax.errorbar(x,y,xerr=([x-ci[0]],[ci[1]-x]),fmt=("o","s")[group],
+                    capsize=3,markersize=6,color=colors[group],lw=1.8,label=label)
+    for i,scene in enumerate(("kitchen","livingroom","lectureroom")):
+        hist=existing[scene]
+        scores=hist["views"]
+        def values(arm):
+            views=scores[f"64/{arm}/{hist['light']}/denoised"]
+            return np.array([views[n]["linear_mae"] for n in sorted(views)])
+        for j,(control,label) in enumerate((("rgb_lambert","vs. matched Lambert"),("b0","vs. official EAG-PT"))):
+            delta=values("rgb_arm")-values(control)
+            idx=np.random.default_rng(1205).integers(len(delta),size=(5000,len(delta)))
+            ci=np.percentile(delta[idx].mean(1),[2.5,97.5])
+            point(scene_ax,delta.mean(),ci,i+(j-.5)*.24,j,label if i==0 else None)
+    for i,metric in enumerate(("metal","metal_highlight","light_delta_metal")):
+        for j,(pair,label) in enumerate((("rgb_arm/rgb_lambert","RGB material fit"),("aov_pbr/aov_lambert","Reference materials, same PLY"))):
+            v=regions[pair+"/"+metric]
+            point(material_ax,v["delta"],v["ci95"],i+(j-.5)*.24,j,label if i==0 else None)
+    for ax,labels,title in ((scene_ax,("Kitchen (50)","Livingroom (50)","LectureRoom (13)"),"Relit image, RGB material fit"),
+                            (material_ax,("All metal","Brightest 10%","Light change"),"Kitchen, true metal pixels")):
+        ax.set_yticks(range(3),labels)
+        ax.set_ylim(2.55,-.55)
+        ax.set_title(title,loc="left",fontsize=13,fontweight="semibold",pad=12)
+        ax.axvline(0,color=".35",linestyle="--",lw=1)
+        ax.grid(axis="x",alpha=.2)
+        ax.set_axisbelow(True)
+        ax.set_xlabel("Difference in linear HDR MAE (lower is better)")
+        ax.spines[["top","right"]].set_visible(False)
+        ax.legend(loc="upper center",bbox_to_anchor=(.5,-.24),ncol=1,frameon=False,fontsize=9)
+    for suffix in ("png","pdf"):
+        fig.savefig(out/("material-response."+suffix),dpi=190,bbox_inches="tight")
+    plt.close(fig)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root",required=True,type=Path)
+    p.add_argument("--plot-only",action="store_true",help="Generate the standalone material-response figure using matplotlib")
     args=p.parse_args()
     root=args.root
     out=root/"report"
+    if args.plot_only:
+        plot_material_effects(out)
+        return
     res=read(out/"results.json")
     raw=read(out/"timed-per-view.json")
     existing=read(out/"existing-per-view.json")
@@ -76,6 +125,23 @@ def main():
         d=studio["models"][a]["L2"]["denoised"]
         lines.append(f"|{a}|{d['mae']:.5f}|{d['metal_mae']:.5f}|{d['psnr']:.2f}|")
     lines+=["","最后一行在监督 PBR 的同一份 PLY 上切换回漫反射。50 个留出视角共有 1,142,089 个真金属像素。[Metal Studio 原始评分](../historical/metal-studio-fit-v1/score64/summary.json)"]
+    history=root/"training-history"
+    if history.is_dir():
+        lines+=["","## 训练预算与已用时间","",
+                "两组共享 Stage 0 起点、几何与同一 800 步训练相机序列。Lambert 每个高斯的三个基色通道参与两阶段优化。PBR 前 400 步更新基色与粗糙度，后 400 步更新金属度，共涉及五个不同的材质标量。表中时间为历史收据里逐步 CUDA 同步计时之和，仅覆盖材质更新。显存为 PyTorch 峰值已分配内存。","",
+                "|场景|高斯数|Lambert / PBR 更新秒数|Lambert / PBR 峰值（MiB）|运行提交|","|---|---:|---|---|---|"]
+        for scene in existing:
+            folder=history/scene
+            locks=read(folder/"model-lock.json")
+            models=locks.get("models",locks)
+            control,new=[read(folder/a/"fit/receipt.json") for a in arms[1:3]]
+            if (any(control[k]!=new[k] for k in ("sequence","canonical_source_sha256","source_sha256","gaussians","device","code_commit"))
+                    or len(control["sequence"])!=800 or any(models[v["variant"]]!=v["output_sha256"] for v in (control,new))):
+                raise ValueError("Training conditions differ for "+scene)
+            tt=" / ".join(f"{v['seconds_training']:.2f}" for v in (control,new))
+            peak=" / ".join(f"{v['peak_torch_allocated_bytes']/2**20:.1f}" for v in (control,new))
+            lines.append(f"|{scene}|{new['gaussians']:,}|{tt}|{peak}|{new['code_commit'][:8]}|")
+        lines+=["","上述每种模型每景只有一次历史训练。耗时的方向随场景变化，尚无稳定训练加速证据。端到端训练需另计 Stage 0 和预处理。[成对模型锁及原始训练收据](../training-receipts.tgz)"]
     lines+=["","## 同相机质量–耗时曲线","",
             "每景固定 4 个等间隔历史相机、两次实测、三档 SPP。表中秒数先取每相机两次运行的中位数，再对相机取均值。同步边界包括光线生成、分配、7 次反弹路径追踪和同口径去噪，模型/BVH 常驻，读取、保存与评分另计。每格依次为实测秒/帧和线性 HDR MAE。","",
             "|场景|模型|4 SPP|16 SPP|64 SPP|","|---|---|---|---|---|"]
@@ -168,6 +234,8 @@ def main():
         lines+=["","[同模型对照收据与区间](../shader-only/completed.json) · [逐相机分数和 EXR 指纹](../shader-only/per-view.json)"]
     lines+=["","## 复核数据","","[各档评分、配对区间和目标](results.json) · [计时相机逐帧分数](timed-per-view.json) · [五景逐相机历史分数，含 1024 SPP 代表角](existing-per-view.json) · [原生金属掩码计数与误差](kitchen-regions.json) · [源 EXR 指纹](input-sha256.json)","",
             "[Kitchen 全景](kitchen.webp) · [Livingroom](livingroom.webp) · [真实 LectureRoom](lectureroom.webp)"]
+    if (out/"material-response.pdf").is_file():
+        lines+=["","[三景与真金属的 64 SPP 效应图](material-response.png) · [矢量 PDF](material-response.pdf)。点为配对差，区间为按相机重采样 5,000 次的 95% 百分位区间。左图为仅用 RGB 拟合的 PBR 减对应基线，右图为相同监督条件下 PBR 减 Lambert。区域误差按有效像素加权。"]
     review=root/"metal-review"
     if (review/"crops.json").is_file():
         crops=read(review/"crops.json")["cameras"]
