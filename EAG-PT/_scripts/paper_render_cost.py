@@ -21,6 +21,7 @@ def main():
     p.add_argument("--scene", choices=("kitchen", "livingroom", "lectureroom"), required=True)
     p.add_argument("--arm", choices=("b0", "rgb_lambert", "rgb_arm", "rgb_arm_rr", "rgb_arm_as_lambert"), required=True)
     p.add_argument("--confirmation", action="store_true",help="One warm 16-SPP pass on all other registered test cameras")
+    p.add_argument("--shader64-views", nargs="+", help="Fixed test camera names for the 64-SPP same-PLY check")
     args = p.parse_args()
     root, scene, arm, out = args.baseline.resolve(), args.scene, args.arm, args.output
     base = root/("benchmark-"+scene)
@@ -30,6 +31,8 @@ def main():
     shader_only = arm == "rgb_arm_as_lambert"
     if shader_only and args.confirmation:
         p.error("The shader-only arm uses all cameras")
+    if args.shader64_views and not shader_only:
+        p.error("64-SPP check requires the frozen RGB model with Lambert shading")
     refarm = "rgb_arm" if arm == "rgb_arm_rr" or shader_only else arm
     official = arm == "b0"
     archived = base/refarm/"spp64"/light
@@ -45,7 +48,11 @@ def main():
         raise ValueError("Released model or split differs")
     test = registered["frames"]
     names = [test[round(i*(len(test)-1)/3)] for i in range(4)]
-    if shader_only:
+    if args.shader64_views:
+        names=args.shader64_views
+        if not set(names).issubset(test) or len(set(names))!=len(names):
+            raise ValueError("Invalid 64-SPP test camera list")
+    elif shader_only:
         names=test
     elif args.confirmation:
         names=[n for n in test if n not in names]
@@ -107,6 +114,8 @@ def main():
     with torch.no_grad():
         render(cams[0],4)
         budgets=((16,),) if args.confirmation or shader_only else ((4,16,64),(64,16,4))
+        if args.shader64_views:
+            budgets=((64,),)
         for repeat,settings in enumerate(budgets):
             for spp in settings:
                 for c in (cams if repeat==0 else reversed(cams)):

@@ -77,8 +77,9 @@ def main():
     metal=read(out/"metal-pairs.json")
     if sha(root/"protocol.json")!=res["protocol"]: raise ValueError("Protocol checksum mismatch")
     arms=("b0","rgb_lambert","rgb_arm","rgb_arm_rr")
-    lines=["# 原有数据集改灯实验：材质响应与渲染耗时","",
-           "原有模型、场景和照明全部复用。速度候选使用与当前 RGB PBR 完全相同的 PLY，仅打开第 3 次反弹后的俄罗斯轮盘终止。所有新计时使用一张 RTX 4090。","",
+    lines=["# 原有场景的重光照、金属与渲染耗时","",
+           "在三个有配准改灯真值的原有场景中，显式微表面模型相对同预算漫反射模型降低了改灯图像和光照变化量的平均误差，104/113 个相机的全图线性误差下降。官方 EAG-PT 在三个场景的全图平均误差均更低。","",
+           "Kitchen 的真金属显示了材质估计的重要性。有材质真值辅助时，固定同一模型切换微表面着色，金属整体和最亮 10% 高光均改善。只用 RGB 分别拟合时，金属整体改善，高光平均误差增大。","",
            "## 全量历史视角，64 SPP","",
            "线性 HDR MAE 越低越好。改灯响应误差对比渲染与真值的“改灯减原光”差值。三列依次为官方 B0、同预算 RGB Lambert 和 RGB PBR。","",
            "|场景与照明|相机数|全图 MAE，B0 / Lambert / PBR|响应 MAE，B0 / Lambert / PBR|PBR 优于 Lambert 的相机|",
@@ -125,6 +126,12 @@ def main():
         d=studio["models"][a]["L2"]["denoised"]
         lines.append(f"|{a}|{d['mae']:.5f}|{d['metal_mae']:.5f}|{d['psnr']:.2f}|")
     lines+=["","最后一行在监督 PBR 的同一份 PLY 上切换回漫反射。50 个留出视角共有 1,142,089 个真金属像素。[Metal Studio 原始评分](../historical/metal-studio-fit-v1/score64/summary.json)"]
+    material=read(root/"historical/metal-studio-fit-v1/test-material/results.json")["models"]
+    lines+=["","|Metal Studio 材质拟合条件|金属 IoU|金属召回率|粗糙度 MAE|","|---|---:|---:|---:|"]
+    for arm,label in (("rgb_arm","仅原光 RGB"),("arm","材质真值辅助")):
+        v=material[arm]
+        lines.append(f"|{label}|{v['metal']['iou']:.5f}|{v['metal']['recall']:.5f}|{v['materials']['roughness_mae']:.5f}|")
+    lines+=["","只用原光 RGB 时，重光照图像虽有改善，仍有大量金属像素未被识别。材质恢复的结论取决于训练时可用的监督。[独立材质真值评分](../historical/metal-studio-fit-v1/test-material/results.json)"]
     history=root/"training-history"
     if history.is_dir():
         lines+=["","## 训练预算与已用时间","",
@@ -143,7 +150,7 @@ def main():
             lines.append(f"|{scene}|{new['gaussians']:,}|{tt}|{peak}|{new['code_commit'][:8]}|")
         lines+=["","上述每种模型每景只有一次历史训练。耗时的方向随场景变化，尚无稳定训练加速证据。端到端训练需另计 Stage 0 和预处理。[成对模型锁及原始训练收据](../training-receipts.tgz)"]
     lines+=["","## 同相机质量–耗时曲线","",
-            "每景固定 4 个等间隔历史相机、两次实测、三档 SPP。表中秒数先取每相机两次运行的中位数，再对相机取均值。同步边界包括光线生成、分配、7 次反弹路径追踪和同口径去噪，模型/BVH 常驻，读取、保存与评分另计。每格依次为实测秒/帧和线性 HDR MAE。","",
+            "每景固定 4 个等间隔历史相机、两次实测、三档 SPP，使用同一张 RTX 4090。速度候选共用 RGB PBR 的 PLY，唯一改动是第 3 次反弹后的俄罗斯轮盘终止。表中秒数先取每相机两次运行的中位数，再对相机取均值。同步边界包括光线生成、分配、最多 7 次反弹的路径追踪和同口径去噪。模型和 BVH 常驻，读取、保存与评分另计。每格依次为实测秒/帧和线性 HDR MAE。","",
             "|场景|模型|4 SPP|16 SPP|64 SPP|","|---|---|---|---|---|"]
     for s,table in res["curves"].items():
         for a in arms:
@@ -232,6 +239,29 @@ def main():
                 if abs((t-s)-pair["delta"])>1e-8: raise ValueError(key)
                 lines.append(f"|{scene}|{key}|{s:.5f}|{t:.5f}|{t-s:+.5f} [{lo:+.5f}, {hi:+.5f}]|")
         lines+=["","[同模型对照收据与区间](../shader-only/completed.json) · [逐相机分数和 EXR 指纹](../shader-only/per-view.json)"]
+        lines+=["","16 SPP 时，在同一份 RGB 拟合模型上改用 Lambert，112/113 个相机的全图 MAE 下降。三景中，微表面训练方案相对于独立拟合的漫反射对照都有收益。该收益涉及拟合出的参数，不能单独归因于推理时使用微表面着色。"]
+    spot=root/"shader-only-64/completed.json"
+    if spot.is_file():
+        data=read(spot)
+        protocol=read(spot.with_name("protocol.json"))
+        if (data["rows"]!=sha(spot.with_name("per-view.json")) or data["protocol"]!=sha(spot.with_name("protocol.json"))
+                or protocol["history"]!=sha(out/"existing-per-view.json") or protocol["regions"]!=sha(out/"kitchen-regions.json")
+                or protocol["crops"]!=sha(root/"metal-review/crops.json")):
+            raise ValueError("64-SPP spot inputs changed")
+        lines+=["","## 在 64 SPP 复核同模型着色","",
+                "沿用各景扫描的四个相机，Kitchen 另含三个按金属覆盖四分位选定的相机。相机身份在本次 64 SPP 的对照预测生成前固定。","",
+                "|场景|相机|同 PLY 漫反射 MAE|微表面 MAE|微表面 MAE 更低的视角|","|---|---:|---:|---:|---:|"]
+        for scene,case in data["scenes"].items():
+            l,p=[case["means"][arm]["linear_mae"] for arm in ("rgb_arm_as_lambert","rgb_arm")]
+            pair=case["paired"]["linear_mae"]
+            if abs(p-l-pair["delta"])>1e-9 or case["count"]!=len(protocol["cameras"][scene]):raise ValueError(scene)
+            lines.append(f"|{scene}|{case['count']}|{l:.5f}|{p:.5f}|{pair['pbr_lower']}/{case['count']}|")
+        v=data["scenes"]["kitchen"]
+        details=[]
+        for k,label in (("metal","真金属"),("metal_highlight","最亮 10% 金属")):
+            l,p=[v["means"][arm]["regions"][k]["mae"] for arm in ("rgb_arm_as_lambert","rgb_arm")]
+            details.append(f"{label} MAE 从 {l:.5f} 变为 {p:.5f}")
+        lines+=["","Kitchen 从同 PLY 漫反射切至微表面时，"+"，".join(details)+"。[64 SPP 复核与相机区间](../shader-only-64/completed.json)"]
     lines+=["","## 复核数据","","[各档评分、配对区间和目标](results.json) · [计时相机逐帧分数](timed-per-view.json) · [五景逐相机历史分数，含 1024 SPP 代表角](existing-per-view.json) · [原生金属掩码计数与误差](kitchen-regions.json) · [源 EXR 指纹](input-sha256.json)","",
             "[Kitchen 全景](kitchen.webp) · [Livingroom](livingroom.webp) · [真实 LectureRoom](lectureroom.webp)"]
     if (out/"material-response.pdf").is_file():
