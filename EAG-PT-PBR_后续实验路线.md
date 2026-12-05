@@ -1,5 +1,7 @@
 # EAG-PT PBR 后续实验路线
 
+> 2026-12-05 论文实验已完成原有三景改灯、真金属局部、同模型着色与 RTX 4090 配对耗时核验。完整结果、新场景及适用范围见[本轮论文实验验收](#paper-relighting-results)。
+
 **2026-12-03 第三轮独立验收已完成。** Kitchen 新候选在 41/50 个新视角提高 PSNR，距画质线仍差 1.91 dB；Metal Studio 原烘焙距画质线差 1.65 dB。两景端到端帧时通过。[本轮指标、对照与后续实验](#第三轮独立验收与后续顺序)
 
 **2026-12-03 更新｜新 50 角烘焙验收完成。** Kitchen 降低学习率后，独立 GT PSNR 较原烘焙提高 6.85 dB，距画质门槛仍差 2.40 dB。Metal Studio 的低学习率臂达到两条整图数值门槛，开发集方块高光退化，正式选型保留原烘焙。详见[第四阶段续验](#第四阶段续验--烘焙画质)。
@@ -306,3 +308,18 @@ Linux `_output/paper-render-cost-v1/confirmation/report/{completed,per-view}.jso
 Linux `_output/paper-render-cost-v1/shader-only/completed.json` SHA-256 为 `e55315ded45c8c9093e3194ea1af6abc4bf7775fc45ebb82841b0ac9f8416a35`。Windows 的 `../PBR-paper-render-v1/shader-only/` 和 `metal-review/` 对应封包 SHA-256 为 `84329021e392b35dfe7c648065b813b5d18a6854b8e42969e6ba0a0fbac6f113`。已核实三个局部图分别含 1,212、1,995、6,693 个真金属像素。
 
 为在历史主画质预算下复核上述方向，登记一次 64 SPP 同 PLY 漫反射对照。三景沿用首轮扫描已经固定的 4 角，Kitchen 额外使用已经按真值覆盖量固定的 3 个金属局部相机，共 7+4+4 个相机。复用相同视角的已发布 64 SPP 微表面预测。报告逐景全图以及 Kitchen 金属、高光的配对误差，产物单列 `shader-only-64/`。
+
+<a id="paper-relighting-results"></a>
+
+### 论文实验验收与独立复验安排
+
+2026-12-05，`8ad8df9` 在 64 SPP 复核 15 个预定相机。固定 RGB PBR 的同一份编辑 PLY 后，15/15 个相机均为漫反射着色的全图 MAE 更低。Kitchen 的同 PLY 漫反射／微表面为 0.13305／0.15604（7 角），Livingroom 为 0.02469／0.03324（4 角），实拍 LectureRoom 为 0.49958／0.51983（4 角）。这 7 个 Kitchen 相机上的有效真金属区域 MAE 分别为 0.03651／0.03736，高光区域为 0.03725／0.04029。16 SPP 全 113 角与 64 SPP 小样的全图方向一致。64 SPP 收据 `_output/paper-render-cost-v1/shader-only-64/completed.json` 的 SHA-256 为 `c3ab7e2c02ba9e0482ea69bcfc20f9bbadb1ed4f6a216ce61ad068b4ee07d12f`。Windows 已重算成对视角均值并验包。
+
+可以写入论文的两条结论分别为：
+
+1. 在有材质辅助、模型与灯况固定的受控条件下，显式微表面着色改善了原有 Kitchen 的真金属与高光。独立 Metal Studio 的同 PLY 着色对照也改善了金属区域。只用原光 RGB 的 Metal Studio 分支金属 IoU 为 0.16323，使用原生材质监督时为 0.99533。实拍结果无逐像素材质真值。
+2. 仅用原光 RGB 拟合时，含显式材质的整套训练与渲染方法在三个有配准改灯真值的原有场景上均优于独立拟合的同预算 Lambert。单独在 RGB 拟合模型上打开微表面着色未显示这种改善。三个原有场景中，官方 EAG-PT 的整图平均线性误差都更低。路径提前终止的固定预算渲染速度收益伴随小幅误差增加。训练时间和跨未知几何稳定性暂不作贡献主张。
+
+后续以 Alloy Gallery 的 32 个训练相机和 8 个开发相机检验 RGB 材质约束。固定几何、步数、相机序列、曝光和渲染器，唯一改变为训练能否观察第二个已知灯况（A 对 A+B，总步数固定）。为两种着色都提供相同灯光信息。按粗糙度分层比较金属、同形同色绝缘体、高光及整图误差，并核对同一模型切换着色的方向。开发集锁定后一次评估 8 个 C 灯测试相机。现有 LectureRoom 的 A／AB 对独立 C 数据可作为实拍旁证。当前已完成 Alloy Gallery 的数据准备，本轮没有该场景的方法预测。
+
+完整中文结果 `../PBR-paper-render-v1/report/实验结果.md`。原有场景的原始 EXR、PLY 和旧收据保存在 Linux `_output/roadmap-v1/`，新增预测在 `_output/paper-render-cost-v1/`。Windows `../PBR-paper-render-v1/论文实验证据.zip` 汇集逐相机指标、模型锁、逐帧计时、独立复核、论文图以及 Alloy Gallery 的全部 EXR、场景源文件与相机切分，774 个数据文件和逐文件哈希清单已验证。封包 SHA-256 为 `26a37ae9fbe221347a3f26898cc21496acfbc64877bdacaa99d8be6d828635fa`。路线 v1 原总收据与五景原汇总哈希与开跑前相同。
