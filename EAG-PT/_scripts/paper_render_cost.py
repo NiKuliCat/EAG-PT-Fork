@@ -20,6 +20,7 @@ def main():
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--scene", choices=("kitchen", "livingroom", "lectureroom"), required=True)
     p.add_argument("--arm", choices=("b0", "rgb_lambert", "rgb_arm", "rgb_arm_rr"), required=True)
+    p.add_argument("--confirmation", action="store_true",help="One warm 16-SPP pass on all other registered test cameras")
     args = p.parse_args()
     root, scene, arm, out = args.baseline.resolve(), args.scene, args.arm, args.output
     base = root/("benchmark-"+scene)
@@ -41,6 +42,8 @@ def main():
         raise ValueError("Released model or split differs")
     test = registered["frames"]
     names = [test[round(i*(len(test)-1)/3)] for i in range(4)]
+    if args.confirmation:
+        names=[n for n in test if n not in names]
     if official:
         if (bundle/"source-commit.txt").read_text().strip()!=COMMIT:
             raise ValueError("Unexpected official source")
@@ -98,8 +101,9 @@ def main():
     rows=[]
     with torch.no_grad():
         render(cams[0],4)
-        for repeat in range(2):
-            for spp in ((4,16,64) if repeat==0 else (64,16,4)):
+        budgets=((16,),) if args.confirmation else ((4,16,64),(64,16,4))
+        for repeat,settings in enumerate(budgets):
+            for spp in settings:
                 for c in (cams if repeat==0 else reversed(cams)):
                     raw,den,elapsed=render(c,spp)
                     if not torch.isfinite(den).all() or not torch.isfinite(raw).all(): raise ValueError("Nonfinite")
@@ -111,7 +115,7 @@ def main():
     if set(pids)!={str(os.getpid())}: raise RuntimeError(f"Timing contention: {pids}")
     (out/"timing.json").write_text(json.dumps(dict(scene=scene,arm=arm,light=light,names=names,model=expected,
         commit=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),native=digest(npath),
-        registered=digest(archived/"receipt.json"),split=digest(split),device=torch.cuda.get_device_name(),rows=rows),indent=2))
+        registered=digest(archived/"receipt.json"),split=digest(split),confirmation=args.confirmation,device=torch.cuda.get_device_name(),rows=rows),indent=2))
 
 
 if __name__=="__main__":
