@@ -151,12 +151,20 @@ def train_masks(dataset, name, pose, intrinsics):
     return mask, a, b
 
 
+def response_change(before, after):
+    """Signed change in mean scene-linear RGB and Rec.709 luminance, after minus before."""
+    delta = np.asarray(after, dtype="f8") - np.asarray(before, dtype="f8")
+    luminance = float(delta @ [.2126, .7152, .0722])
+    return dict(rgb=delta.tolist(), luminance=luminance, luminance_sign=int(np.sign(luminance)))
+
+
 def gate(lights, dataset, output, spp):
     import gc
     import torch
     from _scripts.modern_kitchen_fit import rgb_cameras
     from _scripts.modern_kitchen_score import make_trace
-    from libraries.classes import EmissionAwareGaussians
+    from _scripts.metal_studio_fit import PROTOCOL, make_renderer, read
+    from libraries.classes import EmissionAwareGaussians, Differentiable_EAG_OptiX_singlebounce
     from libraries.utilities import UTILITIES_IO, setup_torch_and_random
 
     if spp<1:
@@ -172,6 +180,8 @@ def gate(lights, dataset, output, spp):
     poses = {c["file_name"]:np.array(c["transform_matrix"]) for c in intrinsics["frames"]}
     data = {name: train_masks(dataset,name,poses[name],intrinsics) for name in TRAIN_CAMERAS}
     rows = {name:{} for name in TRAIN_CAMERAS}
+    fit_spp = read(PROTOCOL)["rgb_only"]["spp"]
+    fit_rows = {name: {"rgb_arm": {}, "rgb_lambert": {}} for name in TRAIN_CAMERAS}
     def measure(img, masks):
         return {key:img[m].mean(axis=0,dtype="f8").tolist() for key,m in masks.items()}
     torch.cuda.reset_peak_memory_stats()
@@ -190,7 +200,21 @@ def gate(lights, dataset, output, spp):
                     raise ValueError(f"Nonfinite native radiance for {state}, {name}")
                 rows[name][state] = measure(arr,data[name][0])
                 UTILITIES_IO.SaveExrImage(raw,output/f"{name}-{state}.exr")
-        del trace,model
+        del trace
+        # The training integrator reads A's cached incident radiance on nonemitting surfels,
+        # even in the panel-off state. Keep that cache and the fitted geometry fixed here.
+        fit_renderer = make_renderer(model)
+        with torch.no_grad():
+            for variant in ("rgb_arm", "rgb_lambert"):
+                fit_renderer.setPbrLambertShading(variant == "rgb_lambert")
+                for name, cam in cameras.items():
+                    pixels, _ = Differentiable_EAG_OptiX_singlebounce(
+                        cam, fit_spp, fit_renderer, model, fixed_proposal=True)
+                    arr = pixels.detach().cpu().reshape(cam.image_height, cam.image_width, 3).numpy()
+                    if not np.isfinite(arr).all():
+                        raise ValueError(f"Nonfinite single-bounce diagnostic: {variant}, {state}, {name}")
+                    fit_rows[name][variant][state] = measure(arr, data[name][0])
+        del fit_renderer,model
         gc.collect()
     checks = []
     for name, modes in rows.items():
@@ -213,9 +237,31 @@ def gate(lights, dataset, output, spp):
                 warm_response=float(warm.mean()),off_peak_mean_rgb=float(abs(off).max()),
                 relative_mix_residual_A=ea,relative_mix_residual_B=eb))
     passed = all(c["passed"] for c in checks)
+    directions = {}
+    for name, modes in rows.items():
+        directions[name] = {}
+        for roi in modes["support"]:
+            truth = response_change(modes["GT_A"][roi], modes["GT_B"][roi])
+            by_integrator = {"seven_bounce_rgb_arm": modes, **fit_rows[name]}
+            changes = {}
+            for variant, measured in by_integrator.items():
+                delta = response_change(measured["A"][roi], measured["B"][roi])
+                changes[variant] = dict(
+                    B_minus_A=delta,
+                    matches_gt_luminance_sign=delta["luminance_sign"] == truth["luminance_sign"],
+                    cool_minus_off=response_change(measured["off"][roi], measured["cool"][roi]),
+                    warm_minus_off=response_change(measured["off"][roi], measured["warm"][roi]))
+            directions[name][roi] = dict(gt_B_minus_A=truth, measured=changes)
+    diagnostic = output/"singlebounce-response.json"
+    publish(diagnostic, dict(cameras=TRAIN_CAMERAS, models=receipt["models"], singlebounce_spp=fit_spp,
+        singlebounce_native_seed=0, singlebounce_fixed_proposal=True, seven_bounce_spp=spp,
+        units="Linear RGB ROI means; luminance_sign is -1, 0 or +1 for the signed mean change.",
+        scope="Fixed pre-fit model. Panel-off preserves the nonemitter A radiance cache in the training integrator.",
+        singlebounce_means=fit_rows, directions=directions))
     publish(output/"receipt.json",dict(passed=passed, checks=checks, rows=rows, spp=spp,
         gate="Positive cool-only and warm-only responses, dark all-off, both measured mixtures within 20% of predicted raw ROI RGB",
         roi_source="2 A training cameras only; GT metallic and geometry used for diagnostics only",
+        response_diagnostic=dict(file=diagnostic.name, sha256=digest(diagnostic)),
         models=receipt["models"], device=torch.cuda.get_device_name(),
         peak_allocated_bytes=torch.cuda.max_memory_allocated(),code_commit=subprocess.check_output(
             ["git","rev-parse","HEAD"],text=True).strip()))
