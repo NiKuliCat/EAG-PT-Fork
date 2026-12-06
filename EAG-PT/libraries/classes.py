@@ -702,7 +702,7 @@ class EAGNvsDataset:
     def LoadBlenderTransformsJson(
         tracer_config: TracerConfig,
         transforms_json_path: pathlib.Path,
-        *, frame_names=None,
+        *, frame_names=None, geometry_only=False,
     ) -> list[EAGCamera]:
         ExLog(f"Loading {transforms_json_path}...")
         cameras: list[EAGCamera] = []
@@ -712,7 +712,7 @@ class EAGNvsDataset:
 
         # []
 
-        pbr_layout = tracer_config.PBR_ENABLED and not getattr(tracer_config, "PBR_USE_LEGACY_DATASET", False)
+        pbr_layout = geometry_only or (tracer_config.PBR_ENABLED and not getattr(tracer_config, "PBR_USE_LEGACY_DATASET", False))
         frames = contents["frames"]
         if frame_names is not None:
             selected = set(frame_names)
@@ -892,7 +892,7 @@ class EAGNvsDataset:
                     )[:3]
                     camera.gt_image_albedo = image_albedo.cpu()
 
-            if pbr_layout:
+            if pbr_layout and not geometry_only:
                 pbr_root = transforms_json_path.parent
                 required_pbr_paths = {
                     "Emit": pbr_root / f"Emit/{frame['file_name']}.exr",
@@ -3529,11 +3529,12 @@ class LearnableEmissionAwareGaussians(torch.nn.Module):
                         path=tracer_config.OUTPUT_FOLDER_PATH
                         / f"iter{iter}-plys/colored-bounding-rectangles_scale-multiple-1.0.ply"
                     )
-                    optimized_gaussians.saveTsdfMeshFromDepthAndRgb(
-                        tracer_config=tracer_config,
-                        train_set_cameras=self.nvs_dataset.train_set_cameras,
-                        folder=tracer_config.OUTPUT_FOLDER_PATH / f"iter{iter}-plys",
-                    )
+                    if tracer_config.SAVE_FINAL_TSDF:
+                        optimized_gaussians.saveTsdfMeshFromDepthAndRgb(
+                            tracer_config=tracer_config,
+                            train_set_cameras=self.nvs_dataset.train_set_cameras,
+                            folder=tracer_config.OUTPUT_FOLDER_PATH / f"iter{iter}-plys",
+                        )
 
                 if iter in tracer_config.ITERATIONS_TO_EVALUATE:
                     optimized_gaussians: EmissionAwareGaussians = self.toGaussians()

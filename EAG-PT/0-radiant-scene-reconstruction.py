@@ -14,16 +14,15 @@ from libraries.classes import (
 )
 
 
-def main(tracer_config: TracerConfig):
+def main(tracer_config: TracerConfig, nvs_dataset: EAGNvsDataset | None = None):
 
     # [load dataset]
 
-    nvs_dataset: EAGNvsDataset = EAGNvsDataset.LoadBlenderTransformsSingle(
-        tracer_config=tracer_config,
-        transforms_json_path=pathlib.Path(
-            tracer_config.NVS_DATASET_TRANSFORMS_JSON_PATH
-        ),
-    )
+    if nvs_dataset is None:
+        nvs_dataset = EAGNvsDataset.LoadBlenderTransformsSingle(
+            tracer_config=tracer_config,
+            transforms_json_path=pathlib.Path(tracer_config.NVS_DATASET_TRANSFORMS_JSON_PATH),
+        )
 
     if True:
 
