@@ -3,7 +3,9 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import shutil
 import subprocess
 
 import numpy as np
@@ -19,6 +21,7 @@ STRENGTHS = {"A": {"cool": 11., "warm": 10.}, "B": {"cool": 4., "warm": 22.}}
 COLORS = {"cool": (.83, .92, 1.), "warm": (1., .84, .68)}
 TRAIN_CAMERAS = ("0000-0184", "0016-0184")
 GRID_PITCH = .07
+STATES = ("off","cool","warm","A","B")
 
 
 def digest(path):
@@ -141,14 +144,13 @@ def train_masks(dataset, name, pose, intrinsics):
               (world[:,:,1]<1.58)&(world[:,:,2]>3.05)&(world[:,:,2]<3.20))
     mask = {"metal":metal&support, "island_top":island&support, "visible_surface":support}
     a = reader.exr(source/"Image"/(name+".exr"), ("R","G","B"))
-    b = reader.exr(dataset/"loaders/B_train/Image"/(name+".exr"), ("R","G","B"))
     lum = a @ [.2126,.7152,.0722]
     if not mask["metal"].any():
         raise ValueError(f"No annotated training metal in {name}")
     mask["highlight_A"] = mask["metal"] & (lum>=np.quantile(lum[mask["metal"]],.9))
     if min(int(m.sum()) for m in mask.values()) < 64:
         raise ValueError(f"Insufficient training ROI coverage {name}: {[(k,m.sum()) for k,m in mask.items()]}")
-    return mask, a, b
+    return mask, a
 
 
 def response_change(before, after):
@@ -158,34 +160,75 @@ def response_change(before, after):
     return dict(rgb=delta.tolist(), luminance=luminance, luminance_sign=int(np.sign(luminance)))
 
 
-def gate(lights, dataset, output, spp):
+def mean_roi(img, masks):
+    return {key:img[m].mean(axis=0,dtype="f8").tolist() for key,m in masks.items()}
+
+
+def measurement_signature(lights, dataset, spp):
+    import torch
+    import eag_pt_tracer_optix as native
+    from _scripts.metal_studio_fit import PROTOCOL, read
+    from _scripts.modern_kitchen_stage0 import METADATA, checked
+    from _scripts.modern_kitchen_score import SETTINGS
+
+    if spp < 1 or any(os.environ.get(k,"0")!="0" for k in ("EAG_PT_PATH_SEED","EAG_PT_EXACT_GGX")):
+        raise ValueError("Gate requires positive SPP, seed 0 and historical GGX settings")
+    files={p:checked(dataset,p,METADATA[p]) for p in ("ab-inputs.json","splits.json","loaders/A_train/transforms.json")}
+    payloads=read(dataset/"ab-inputs.json")["files"]
+    for name in TRAIN_CAMERAS:
+        for prefix,fields in (("loaders/A_train",("Image","Depth","Emit")),("diagnostics/A_train",("Valid","Metallic"))):
+            for field in fields:
+                p=f"{prefix}/{field}/{name}.exr"
+                files[p]=checked(dataset,p,payloads[p])
+    receipt=read(lights/"receipt.json")
+    for state in ("A","B"):
+        checked(lights,state+".ply",receipt["models"][state])
+    native_sha=digest(Path(native.__file__))
+    if native_sha != "b34bd129cd216cc000640c955860962a15a144581c9162be0b70918fa7c3d71c":
+        raise ValueError("Native measurement requires the matched tracer")
+    project=Path(__file__).resolve().parents[1]
+    scripts=("_scripts/modern_kitchen_lights.py","_scripts/modern_kitchen_score.py",
+             "_scripts/modern_kitchen_fit.py","_scripts/metal_studio_fit.py",
+             "libraries/classes.py","libraries/utilities.py")
+    return dict(schema=1,cameras=list(TRAIN_CAMERAS),models=receipt["models"],
+                lights_receipt_sha256=digest(lights/"receipt.json"),inputs=files,
+                seven_bounce=dict(SETTINGS,spp=spp,seed=0,exact_ggx=0),
+                singlebounce=dict(spp=read(PROTOCOL)["rgb_only"]["spp"],native_seed=0,fixed_proposal=True),
+                native_sha256=native_sha,implementation={p:digest(project/p) for p in scripts})
+
+
+def gate_data(dataset):
+    intrinsics=json.loads((dataset/"loaders/A_train/transforms.json").read_text())
+    poses={c["file_name"]:np.array(c["transform_matrix"]) for c in intrinsics["frames"]}
+    return {name:train_masks(dataset,name,poses[name],intrinsics) for name in TRAIN_CAMERAS}
+
+
+def native_measure(lights, dataset, output, spp):
     import gc
     import torch
     from _scripts.modern_kitchen_fit import rgb_cameras
     from _scripts.modern_kitchen_score import make_trace
-    from _scripts.metal_studio_fit import PROTOCOL, make_renderer, read
+    from _scripts.metal_studio_fit import make_renderer
     from libraries.classes import EmissionAwareGaussians, Differentiable_EAG_OptiX_singlebounce
     from libraries.utilities import UTILITIES_IO, setup_torch_and_random
 
-    if spp<1:
-        raise ValueError("SPP must be positive")
     output.mkdir(parents=True,exist_ok=True)
+    if (output/"native-measurements.json").exists():
+        raise FileExistsError("Use a fresh measurement attempt or verify an existing native measurement")
+    signature=measurement_signature(lights,dataset,spp)
     receipt = json.loads((lights/"receipt.json").read_text())
-    for state in ("A","B"):
-        if digest(lights/(state+".ply")) != receipt["models"][state]:
-            raise ValueError(f"The published {state} model has changed")
     setup_torch_and_random()
     cameras = rgb_cameras(dataset,"A","train",names=TRAIN_CAMERAS)
-    intrinsics = json.loads((dataset/"loaders/A_train/transforms.json").read_text())
-    poses = {c["file_name"]:np.array(c["transform_matrix"]) for c in intrinsics["frames"]}
-    data = {name: train_masks(dataset,name,poses[name],intrinsics) for name in TRAIN_CAMERAS}
+    data=gate_data(dataset)
     rows = {name:{} for name in TRAIN_CAMERAS}
-    fit_spp = read(PROTOCOL)["rgb_only"]["spp"]
+    fit_spp=signature["singlebounce"]["spp"]
     fit_rows = {name: {"rgb_arm": {}, "rgb_lambert": {}} for name in TRAIN_CAMERAS}
-    def measure(img, masks):
-        return {key:img[m].mean(axis=0,dtype="f8").tolist() for key,m in masks.items()}
+    files={}
+    def save_raw(tensor,rel):
+        UTILITIES_IO.SaveExrImage(tensor,output/rel)
+        files[rel]=digest(output/rel)
     torch.cuda.reset_peak_memory_stats()
-    for state in ("off","cool","warm","A","B"):
+    for state in STATES:
         model = EmissionAwareGaussians.LoadPly(lights/("B.ply" if state=="B" else "A.ply"))
         if state in ("off","cool","warm"):
             for panel in receipt["panels"]:
@@ -198,8 +241,8 @@ def gate(lights, dataset, output, spp):
                 arr = raw.detach().cpu().permute(1,2,0).numpy()
                 if not np.isfinite(arr).all():
                     raise ValueError(f"Nonfinite native radiance for {state}, {name}")
-                rows[name][state] = measure(arr,data[name][0])
-                UTILITIES_IO.SaveExrImage(raw,output/f"{name}-{state}.exr")
+                rows[name][state] = mean_roi(arr,data[name][0])
+                save_raw(raw,f"{name}-{state}.exr")
         del trace
         # The training integrator reads A's cached incident radiance on nonemitting surfels,
         # even in the panel-off state. Keep that cache and the fitted geometry fixed here.
@@ -213,14 +256,25 @@ def gate(lights, dataset, output, spp):
                     arr = pixels.detach().cpu().reshape(cam.image_height, cam.image_width, 3).numpy()
                     if not np.isfinite(arr).all():
                         raise ValueError(f"Nonfinite single-bounce diagnostic: {variant}, {state}, {name}")
-                    fit_rows[name][variant][state] = measure(arr, data[name][0])
+                    fit_rows[name][variant][state] = mean_roi(arr, data[name][0])
+                    save_raw(pixels.reshape(cam.image_height,cam.image_width,3).permute(2,0,1),
+                             f"singlebounce-raw/{name}-{variant}-{state}.exr")
         del fit_renderer,model
         gc.collect()
-    checks = []
+    checks = native_checks(rows,data)
+    passed=all(c["passed"] for c in checks)
+    publish(output/"native-measurements.json",dict(signature=signature,raw_sha256=files,rows=rows,
+        singlebounce_means=fit_rows,checks=checks,passed=passed,device=torch.cuda.get_device_name(),
+        peak_allocated_bytes=torch.cuda.max_memory_allocated(),code_commit=subprocess.check_output(
+            ["git","rev-parse","HEAD"],text=True).strip()))
+    return passed
+
+
+def native_checks(rows,data):
+    checks=[]
     for name, modes in rows.items():
-        masks, target_a, target_b = data[name]
-        modes["GT_A"] = measure(target_a,masks)
-        modes["GT_B"] = measure(target_b,masks)
+        masks, target_a = data[name]
+        modes["GT_A"] = mean_roi(target_a,masks)
         modes["support"] = {k:int(m.sum()) for k,m in masks.items()}
         for roi in masks:
             off,cool,warm,a,b = [np.array(modes[s][roi]) for s in ("off","cool","warm","A","B")]
@@ -236,7 +290,65 @@ def gate(lights, dataset, output, spp):
             checks.append(dict(camera=name,roi=roi,passed=bool(good),cool_response=float(cool.mean()),
                 warm_response=float(warm.mean()),off_peak_mean_rgb=float(abs(off).max()),
                 relative_mix_residual_A=ea,relative_mix_residual_B=eb))
-    passed = all(c["passed"] for c in checks)
+    return checks
+
+
+def gate(lights,dataset,output,spp,native_root=None,native_only=False):
+    from _scripts.diagnose_kitchen_relighting import Inputs, RGB
+    from _scripts.modern_kitchen_stage0 import METADATA, checked, read
+
+    output.mkdir(parents=True,exist_ok=True)
+    if native_root is None:
+        native_measure(lights,dataset,output,spp)
+        native_root=output
+    source=native_root/"native-measurements.json"
+    snapshot=read(source)
+    signature=measurement_signature(lights,dataset,spp)
+    if snapshot["signature"]!=signature:
+        raise ValueError("Native gate measurement differs in inputs, lights, implementation or sampling")
+    # Read back all actual EXRs and recompute every reported ROI. This verifies both the
+    # archived bytes and the direction diagnostics before accepting an earlier measurement.
+    data=gate_data(dataset)
+    inputs=Inputs()
+    rows={name:{} for name in TRAIN_CAMERAS}
+    fit_rows={name:{"rgb_arm":{},"rgb_lambert":{}} for name in TRAIN_CAMERAS}
+    seen=set()
+    for name in TRAIN_CAMERAS:
+        for state in STATES:
+            raw_name=f"{name}-{state}.exr"
+            for rel,dest in [(raw_name,rows[name]),*[(f"singlebounce-raw/{name}-{v}-{state}.exr",fit_rows[name][v])
+                                                     for v in fit_rows[name]]]:
+                raw_path=native_root/rel
+                dest[state]=mean_roi(inputs.exr(raw_path,RGB),data[name][0])
+                if inputs.hashes[str(raw_path)]!=snapshot["raw_sha256"][rel]:
+                    raise ValueError(f"Changed raw native measurement {rel}")
+                seen.add(rel)
+    checks=native_checks(rows,data)
+    passed=all(c["passed"] for c in checks)
+    if (seen!=set(snapshot["raw_sha256"]) or rows!=snapshot["rows"] or fit_rows!=snapshot["singlebounce_means"]
+            or checks!=snapshot["checks"] or passed!=snapshot["passed"]):
+        raise ValueError("Published native gate numbers differ from independent raw EXR measurements")
+    if native_only:
+        if not passed: raise RuntimeError(f"Native gate did not pass; inspect {source}")
+        return
+    checked(dataset,"loaders/B_train/transforms.json",METADATA["loaders/B_train/transforms.json"])
+    payloads=read(dataset/"ab-inputs.json")["files"]
+    gt_hashes={}
+    for name,modes in rows.items():
+        rel=f"loaders/B_train/Image/{name}.exr"
+        target_b=inputs.exr(dataset/rel,RGB)
+        gt_hashes[rel]=inputs.hashes[str(dataset/rel)]
+        if gt_hashes[rel]!=payloads[rel]: raise ValueError(f"Unexpected B training reference {name}")
+        modes["GT_B"]=mean_roi(target_b,data[name][0])
+        if native_root.resolve()!=output.resolve():
+            for state in STATES:
+                raw_name=f"{name}-{state}.exr"
+                dest=output/raw_name
+                if dest.exists():
+                    if digest(dest)!=snapshot["raw_sha256"][raw_name]: raise ValueError(f"Conflicting raw frame {dest}")
+                else:
+                    try: os.link(native_root/raw_name,dest)
+                    except OSError: shutil.copyfile(native_root/raw_name,dest)
     directions = {}
     for name, modes in rows.items():
         directions[name] = {}
@@ -253,7 +365,7 @@ def gate(lights, dataset, output, spp):
                     warm_minus_off=response_change(measured["off"][roi], measured["warm"][roi]))
             directions[name][roi] = dict(gt_B_minus_A=truth, measured=changes)
     diagnostic = output/"singlebounce-response.json"
-    publish(diagnostic, dict(cameras=TRAIN_CAMERAS, models=receipt["models"], singlebounce_spp=fit_spp,
+    publish(diagnostic, dict(cameras=TRAIN_CAMERAS, models=signature["models"], singlebounce_spp=signature["singlebounce"]["spp"],
         singlebounce_native_seed=0, singlebounce_fixed_proposal=True, seven_bounce_spp=spp,
         units="Linear RGB ROI means; luminance_sign is -1, 0 or +1 for the signed mean change.",
         scope="Fixed pre-fit model. Panel-off preserves the nonemitter A radiance cache in the training integrator.",
@@ -262,8 +374,9 @@ def gate(lights, dataset, output, spp):
         gate="Positive cool-only and warm-only responses, dark all-off, both measured mixtures within 20% of predicted raw ROI RGB",
         roi_source="2 A training cameras only; GT metallic and geometry used for diagnostics only",
         response_diagnostic=dict(file=diagnostic.name, sha256=digest(diagnostic)),
-        models=receipt["models"], device=torch.cuda.get_device_name(),
-        peak_allocated_bytes=torch.cuda.max_memory_allocated(),code_commit=subprocess.check_output(
+        native_measurement=dict(file=os.path.relpath(source,output),sha256=digest(source),code_commit=snapshot["code_commit"]),
+        gt_B_sha256=gt_hashes,models=signature["models"], device=snapshot["device"],
+        peak_allocated_bytes=snapshot["peak_allocated_bytes"],code_commit=subprocess.check_output(
             ["git","rev-parse","HEAD"],text=True).strip()))
     if not passed:
         raise RuntimeError(f"Training-view light-response gate failed; inspect {output/'receipt.json'}")
@@ -275,15 +388,17 @@ def main():
     prep = commands.add_parser("prepare")
     prep.add_argument("--checkpoint",type=Path,required=True)
     prep.add_argument("--output",type=Path,required=True)
-    check = commands.add_parser("gate")
-    for flag in ("lights","dataset","output"):
-        check.add_argument("--"+flag,type=Path,required=True)
-    check.add_argument("--spp",type=int,default=64)
+    for cmd in ("gate","measure"):
+        check = commands.add_parser(cmd)
+        for flag in ("lights","dataset","output"):
+            check.add_argument("--"+flag,type=Path,required=True)
+        check.add_argument("--spp",type=int,default=64)
+        check.add_argument("--native-root",type=Path,help="Verify and reuse a completed measurement directory")
     args = parser.parse_args()
     if args.action=="prepare":
         prepare(args.checkpoint,args.output)
     else:
-        gate(args.lights,args.dataset,args.output,args.spp)
+        gate(args.lights,args.dataset,args.output,args.spp,args.native_root,native_only=args.action=="measure")
 
 
 if __name__=="__main__":

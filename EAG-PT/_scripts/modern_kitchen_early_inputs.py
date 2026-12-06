@@ -15,6 +15,7 @@ import tempfile
 
 SIZE = 285019652
 SHA = "3c2b00afdc5bcc64415e89f045bc3c7aa8838656e1f10c43513dcd5681d3f99d"
+PREFIX_METADATA_SHA = "1d01667c2f21a372f7d98da1bd72900bff513a551f1708752159947c8426f16f"
 BLOCK = 512 * 1024
 N_BLOCKS = 278
 BASE = "loaders/A_train/"
@@ -137,15 +138,17 @@ def verified_block(parts,i,expected):
     return data
 
 
-def unpack_geometry(stream, target, expected):
+def unpack_geometry(stream, target, expected, shared=()):
     seen=set()
     links={}
     with tarfile.open(fileobj=stream, mode="r|gz") as tar:
         for member in tar:
             name=member.name
             if name not in expected or name in seen:
-                raise ValueError("Unexpected archive member before end of A_train: "+name)
+                raise ValueError("Unexpected archive member before end of requested inputs: "+name)
             seen.add(name)
+            if name in shared:
+                continue  # Its SHA-verified payload is already linked from the geometry view.
             path=target/name
             path.parent.mkdir(parents=True,exist_ok=True)
             if member.islnk():
@@ -177,25 +180,38 @@ def unpack_geometry(stream, target, expected):
         pass  # Authenticate every promised block, including compressed read-ahead.
 
 
-def verify_output(target,expected):
+def verify_output(target,expected,shared=None):
     inventory={**expected,"splits.json":HEADER_HASHES["splits.json"],"ab-inputs.json":HEADER_HASHES["ab-inputs.json"]}
     paths={p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file() or p.is_symlink()}
     if paths!=set(inventory):
-        raise ValueError("Early input directory must contain only whitelisted geometry inputs and original receipts")
+        raise ValueError("Early input directory must contain only whitelisted inputs and original receipts")
     for name,sha in inventory.items():
         if (target/name).is_symlink() or file_hash(target/name)!=sha:
             raise ValueError("Published input digest mismatch: "+name)
+        if shared and name in shared and not (target/name).samefile(shared[name]):
+            raise ValueError("Published geometry file is not shared with the original: "+name)
 
 
-def extract(metadata,sha256,parts,output):
+def extract(metadata,sha256,parts,output,geometry=None):
     payload=metadata.read_bytes()
     if digest(payload)!=sha256:
         raise ValueError("Early metadata transport SHA mismatch")
     meta=json.loads(gzip.decompress(payload))
     expected=expected_files(meta)
+    shared={}
+    if geometry is not None:
+        if not geometry.exists():
+            print("Waiting for published geometry input directory",geometry,flush=True)
+            return 75
+        verify_output(geometry,expected)
+        shared={name:geometry/name for name in (*expected,"splits.json","ab-inputs.json")}
+        source_files=json.loads(meta["original_utf8"]["ab-inputs.json"])["files"]
+        gate_paths=[f"diagnostics/A_train/{field}/{camera}-0184.exr"
+                    for camera in ("0000","0016") for field in ("Metallic","Valid")]
+        expected.update({name:source_files[name] for name in gate_paths})
     if output.exists():
-        verify_output(output,expected)
-        print("Verified existing geometry input directory",output)
+        verify_output(output,expected,shared)
+        print("Verified existing input directory",output)
         return 0
     hashes=meta["block_sha256"]
     missing=[i for i in range(len(hashes)) if not os.path.lexists(parts/f"{i:05d}.ok")]
@@ -210,20 +226,25 @@ def extract(metadata,sha256,parts,output):
     output.parent.mkdir(parents=True,exist_ok=True)
     stage=Path(tempfile.mkdtemp(prefix=output.name+".staging-",dir=output.parent))
     try:
-        unpack_geometry(VerifiedPrefix(parts,hashes),stage,expected)
-        for name in ("ab-inputs.json","splits.json"):
-            (stage/name).write_bytes(meta["original_utf8"][name].encode())
-        verify_output(stage,expected)
+        for name,original in shared.items():
+            path=stage/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            os.link(original,path)
+        unpack_geometry(VerifiedPrefix(parts,hashes),stage,expected,shared)
+        if not shared:
+            for name in ("ab-inputs.json","splits.json"):
+                (stage/name).write_bytes(meta["original_utf8"][name].encode())
+        verify_output(stage,expected,shared)
         try:
             stage.rename(output)
         except OSError as exc:
             if exc.errno not in (errno.EEXIST,errno.ENOTEMPTY) or not output.is_dir():
                 raise
-            verify_output(output,expected)
+            verify_output(output,expected,shared)
     finally:
         if stage.exists():
             shutil.rmtree(stage)
-    print(f"Published {len(expected)} A_train files and both original receipts at {output}")
+    print(f"Published {len(expected)} A_train inputs and both original receipts at {output}")
     return 0
 
 
@@ -238,10 +259,15 @@ def main():
     run.add_argument("--metadata-sha256",required=True)
     run.add_argument("--parts",type=Path,required=True)
     run.add_argument("--output",type=Path,required=True)
+    gate=sub.add_parser("gate",help="Share verified geometry and publish the four native gate diagnostics")
+    gate.add_argument("--run",type=Path,required=True)
     a=p.parse_args()
     if a.op=="metadata":
         make_metadata(a.archive,a.output)
         return 0
+    if a.op=="gate":
+        return extract(a.run/"a-train-prefix-v1.json.gz",PREFIX_METADATA_SHA,a.run/"ssh-parts",
+                       a.run/"gate-inputs-early",geometry=a.run/"inputs-A-train-early")
     return extract(a.metadata,a.metadata_sha256,a.parts,a.output)
 
 

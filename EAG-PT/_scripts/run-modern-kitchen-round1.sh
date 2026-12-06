@@ -4,8 +4,8 @@ set -euo pipefail
 run=$(realpath "${1:?run directory required}")
 dataset=$(realpath "${2:?A/B-only dataset required}")
 mode=${3:-}
-if (( $# > 3 )) || [[ -n "$mode" && "$mode" != --geometry-only ]]; then
-    echo 'Usage: run-modern-kitchen-round1.sh RUN DATASET [--geometry-only]' >&2
+if (( $# > 3 )) || [[ -n "$mode" && "$mode" != --geometry-only && "$mode" != --native-gate-only ]]; then
+    echo 'Usage: run-modern-kitchen-round1.sh RUN DATASET [--geometry-only | --native-gate-only]' >&2
     exit 2
 fi
 python=${PYTHON:-python}
@@ -17,7 +17,7 @@ export PYTHONPATH="$PWD/_output/roadmap-v1/tracer-matched:$PWD:${PYTHONPATH:-}"
 export EAG_PT_EXACT_GGX=0 EAG_PT_PATH_SEED=0 PYTHONUNBUFFERED=1
 "$python" -c "import torch,eag_pt_tracer_optix as n; from _scripts.kitchen_render_comparison import sha256; from pathlib import Path; assert sha256(Path(n.__file__))=='b34bd129cd216cc000640c955860962a15a144581c9162be0b70918fa7c3d71c'; print(n.__file__,torch.cuda.get_device_name(),torch.ones(1,device='cuda').item())"
 git rev-parse HEAD
-if [[ "$mode" != --geometry-only ]]; then
+if [[ -z "$mode" ]]; then
     "$python" -m _scripts.modern_kitchen_stage0 --dataset "$dataset" --mode verify-full
 fi
 run_stage0() {
@@ -41,9 +41,24 @@ if [[ "$mode" == --geometry-only ]]; then
     exit 0
 fi
 "$python" -m _scripts.modern_kitchen_lights prepare --checkpoint "$run/stage0/iter30000-plys/optimized-2d-gaussians.ply" --output "$run/lights"
+reuse=()
+if [[ -e "$run/gate-native" || -L "$run/gate-native" ]]; then
+    reuse=(--native-root "$run/gate-native")
+fi
+if [[ "$mode" == --native-gate-only ]]; then
+    if (( ${#reuse[@]} )); then
+        "$python" -m _scripts.modern_kitchen_lights measure --dataset "$dataset" --lights "$run/lights" --output "$run/gate-native" "${reuse[@]}"
+    else
+        native_gate="$run/attempts/gate-native-$(date +%Y%m%d-%H%M%S-%N)"
+        "$python" -m _scripts.modern_kitchen_lights measure --dataset "$dataset" --lights "$run/lights" --output "$native_gate"
+        ln -sT "$native_gate" "$run/gate-native"
+    fi
+    echo "VERIFIED NATIVE GATE MEASUREMENT COMPLETE $(date -Is)"
+    exit 0
+fi
 if [[ ! -f "$run/gate/receipt.json" ]]; then
     gate="$run/attempts/gate-$(date +%Y%m%d-%H%M%S-%N)"
-    "$python" -m _scripts.modern_kitchen_lights gate --dataset "$dataset" --lights "$run/lights" --output "$gate"
+    "$python" -m _scripts.modern_kitchen_lights gate --dataset "$dataset" --lights "$run/lights" --output "$gate" "${reuse[@]}"
     ln -s "$gate" "$run/gate"
 fi
 "$python" -c "import json,sys; assert json.load(open(sys.argv[1]))['passed']" "$run/gate/receipt.json"
