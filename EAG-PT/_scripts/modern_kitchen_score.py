@@ -112,6 +112,19 @@ def image_scores(pred, frame, light):
                 metal_pixels=int(metal.sum()), highlight_pixels=int(highlight.sum()))
 
 
+def highlight_response(pred_a, pred_b, frame):
+    """Compare the registered A-to-B response only on B's reference metal highlights."""
+    mask = frame["highlights"]["B"]
+    truth = frame["rgb"]["B"][mask] - frame["rgb"]["A"][mask]
+    pred = pred_b[mask] - pred_a[mask]
+    true_luma = float((truth @ LUMA).mean(dtype="f8"))
+    pred_luma = float((pred @ LUMA).mean(dtype="f8"))
+    return dict(gt_delta_luma=true_luma, predicted_delta_luma=pred_luma,
+                signed_response_bias=pred_luma-true_luma,
+                rgb_response_mae=float(np.abs(pred-truth).mean(dtype="f8")),
+                sign_matches=bool(np.sign(true_luma)==np.sign(pred_luma)))
+
+
 def material_scores(cam, model, renderer, frame):
     from libraries.classes import Differentiable_EAG_OptiX_materialpass
     _, r, m = Differentiable_EAG_OptiX_materialpass(cam, renderer, model)
@@ -219,7 +232,15 @@ def aggregate(rows, materials):
                                                 for key in averages["AB/rgb_arm/"+light]}
     mat = {arm:{k:float(np.mean([frames[n][k] for n in DEV])) for k in ("metal_iou","metal_recall","roughness_metal_mae")}
            for arm,frames in materials.items()}
-    return dict(metrics=averages, paired=comparisons, material_means=mat)
+    responses = {}
+    for key, frames in rows.items():
+        if key.endswith("/B"):
+            values = [frames[n]["highlight_response"] for n in DEV]
+            means = {k:float(np.mean([r[k] for r in values])) for k in (
+                "gt_delta_luma","predicted_delta_luma","signed_response_bias","rgb_response_mae")}
+            responses[key] = dict(**means, matching_cameras=sum(r["sign_matches"] for r in values),
+                                  cameras=len(values))
+    return dict(metrics=averages, paired=comparisons, material_means=mat, highlight_response=responses)
 
 
 def review_image(root, ground):
@@ -306,6 +327,7 @@ def run_score(dataset, run, lights, seed):
                     row["noisy"] = image_scores(input_images.exr(paths["noisy"], RGB), ground[n], light)
                     if light == "B":
                         a = input_images.exr(root/"predictions"/arm/"A"/n/"denoised.exr", RGB)
+                        row["highlight_response"] = highlight_response(a, pred, ground[n])
                         diff = (pred-a) - (ground[n]["rgb"]["B"]-ground[n]["rgb"]["A"])
                         for metric, mask in (("response_mae","surface"), ("metal_response_mae","metal")):
                             row[metric] = float(np.abs(diff[ground[n][mask]]).mean(dtype="f8"))
@@ -322,6 +344,7 @@ def run_score(dataset, run, lights, seed):
                   uncertainty="Paired development-camera bootstrap (5000 resamples), one trained seed. Equal camera weights.",
                   material_note="Lambert optimizes only base color; its roughness and metallic fields are initialization controls.",
                   highlight="Per-camera and per-light GT luminance >= metallic-pixel 90th percentile. Bias = predicted minus reference.",
+                  highlight_response_definition="Use B GT highlight pixels for the A and B images at each fixed camera pose. Denoised predicted and native GT mean Rec.709 luminance changes (B minus A), their signed difference, RGB change MAE, and equality of three-way signs (-1/0/+1).",
                   supervision="A/B development references after fit. Model initialization from A training RGBD.")
     write_json(root/"results.json", result)
     print("MODERN KITCHEN DEVELOPMENT COMPLETE", root/"results.json", flush=True)
